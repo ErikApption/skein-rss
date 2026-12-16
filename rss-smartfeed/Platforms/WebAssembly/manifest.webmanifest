@@ -1,0 +1,10 @@
+{
+  "background_color": "#ffffff",
+  "description": "rss-smartfeed",
+  "display": "standalone",
+  "name": "rss-smartfeed",
+  "short_name": "rss-smartfeed",
+  "start_url": "/index.html",
+  "theme_color": "#ffffff",
+  "scope": "/"
+}
