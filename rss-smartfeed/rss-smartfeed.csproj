@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>RssSmartfeed</RootNamespace>
     <AssemblyName>RssSmartfeed</AssemblyName>
-    <TargetFrameworks>net10.0-windows10.0.26100;net10.0-browserwasm;net10.0-desktop;net10.0</TargetFrameworks>
+    <TargetFrameworks>net11.0-windows10.0.26100;net11.0-browserwasm;net11.0-desktop;net11.0</TargetFrameworks>
 
     <OutputType>Exe</OutputType>
     <UnoSingleProject>true</UnoSingleProject>
@@ -50,6 +50,10 @@
     </UnoFeatures>
   </PropertyGroup>
 
+  <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)'=='Debug' or '$(IsUiAutomationMappingEnabled)'=='True'">
     <IsUiAutomationMappingEnabled>True</IsUiAutomationMappingEnabled>
     <DefineConstants>$(DefineConstants);USE_UITESTS</DefineConstants>
