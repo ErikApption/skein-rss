@@ -1,5 +1,4 @@
-﻿namespace RssSmartfeed.Presentation;
-
+namespace RssSmartfeed.Presentation;
 public sealed partial class MainPage : Page
 {
     public MainPage()

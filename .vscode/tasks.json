@@ -2,15 +2,35 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "build-windows",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "build",
+        "${workspaceFolder}/rss-smartfeed/rss-smartfeed.csproj",
+        "-f:net11.0-windows10.0.26100",
+        "-c:Debug",
+        "-p:GenerateFullPaths=true",
+        "-p:UnoForceSingleTFM=true",
+        "-clp:NoSummary"
+      ],
+      "problemMatcher": "$msCompile",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
       "label": "build-wasm",
       "command": "dotnet",
       "type": "process",
       "args": [
         "build",
         "${workspaceFolder}/rss-smartfeed/rss-smartfeed.csproj",
-        "/property:GenerateFullPaths=true",
-        "/property:TargetFramework=net10.0-browserwasm",
-        "/consoleloggerparameters:NoSummary"
+        "-f:net11.0-browserwasm",
+        "-p:GenerateFullPaths=true",
+        "-p:UnoForceSingleTFM=true",
+        "-clp:NoSummary"
       ],
       "problemMatcher": "$msCompile"
     },
@@ -21,9 +41,9 @@
       "args": [
         "publish",
         "${workspaceFolder}/rss-smartfeed/rss-smartfeed.csproj",
-        "/property:GenerateFullPaths=true",
-        "/property:TargetFramework=net10.0-browserwasm",
-        "/consoleloggerparameters:NoSummary"
+        "-f:net11.0-browserwasm",
+        "-p:GenerateFullPaths=true",
+        "-clp:NoSummary"
       ],
       "problemMatcher": "$msCompile"
     },
@@ -34,9 +54,10 @@
       "args": [
         "build",
         "${workspaceFolder}/rss-smartfeed/rss-smartfeed.csproj",
-        "/property:GenerateFullPaths=true",
-        "/property:TargetFramework=net10.0-desktop",
-        "/consoleloggerparameters:NoSummary"
+        "-f:net11.0-desktop",
+        "-p:GenerateFullPaths=true",
+        "-p:UnoForceSingleTFM=true",
+        "-clp:NoSummary"
       ],
       "problemMatcher": "$msCompile"
     },
@@ -47,11 +68,49 @@
       "args": [
         "publish",
         "${workspaceFolder}/rss-smartfeed/rss-smartfeed.csproj",
-        "/property:GenerateFullPaths=true",
-        "/property:TargetFramework=net10.0-desktop",
-        "/consoleloggerparameters:NoSummary"
+        "-f:net11.0-desktop",
+        "-p:GenerateFullPaths=true",
+        "-clp:NoSummary"
       ],
       "problemMatcher": "$msCompile"
+    },
+    {
+      "type": "Uno",
+      "targetFramework": "net11.0-desktop",
+      "args": [
+        "build",
+        "\"${workspaceFolder}\\rss-smartfeed\\rss-smartfeed.csproj\"",
+        "-f:net11.0-desktop",
+        "-c:Debug",
+        "-clp:NoSummary",
+        "-p:GenerateFullPaths=true",
+        "-p:UnoForceSingleTFM=true",
+        "-bl:\"${workspaceFolder}\\rss-smartfeed\\net11.0-desktop-Debug.binlog\""
+      ],
+      "problemMatcher": [
+        "$msCompile"
+      ],
+      "label": "Uno: net11.0-desktop | Debug",
+      "group": "build"
+    },
+    {
+      "type": "Uno",
+      "targetFramework": "net11.0-windows10.0.26100",
+      "args": [
+        "build",
+        "\"${workspaceFolder}\\rss-smartfeed\\rss-smartfeed.csproj\"",
+        "-f:net11.0-windows10.0.26100",
+        "-c:Debug",
+        "-clp:NoSummary",
+        "-p:GenerateFullPaths=true",
+        "-p:UnoForceSingleTFM=true",
+        "-bl:\"${workspaceFolder}\\rss-smartfeed\\net11.0-windows10.0.26100-Debug-win-x64.binlog\""
+      ],
+      "problemMatcher": [
+        "$msCompile"
+      ],
+      "label": "Uno: net11.0-windows10.0.26100 | Debug | win-x64",
+      "group": "build"
     }
   ]
 }

@@ -1,16 +1,197 @@
-﻿<Page x:Class="RssSmartfeed.Presentation.MainPage"
+<Page x:Class="RssSmartfeed.Presentation.MainPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:local="using:RssSmartfeed.Presentation"
       xmlns:uen="using:Uno.Extensions.Navigation.UI"
       xmlns:utu="using:Uno.Toolkit.UI"
+      xmlns:mvux="using:Uno.Extensions.Reactive.UI"
+      xmlns:models="using:RssSmartfeed.Models"
       NavigationCacheMode="Required"
-      Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+      Background="Transparent">
+
+  <Page.Resources>
+   <ResourceDictionary>
+    <!-- Sidebar is opaque; the article pane is lightly tinted so the window's acrylic backdrop shows through -->
+    <ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary x:Key="Light">
+        <SolidColorBrush x:Key="ContentTintBrush" Color="#F3F3F3" Opacity="0.15" />
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="Dark">
+        <SolidColorBrush x:Key="ContentTintBrush" Color="#202020" Opacity="0.15" />
+      </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <Style x:Key="SidebarListViewItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Margin" Value="8,1" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+
+    <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+      <Setter Property="Margin" Value="20,20,0,6" />
+    </Style>
+
+    <DataTemplate x:Key="ArticleTemplate" x:DataType="models:FeedItem">
+      <StackPanel>
+        <TextBlock Text="{x:Bind DateHeader}"
+                   Visibility="{x:Bind ShowDateHeader}"
+                   FontSize="14"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   Margin="0,28,0,16" />
+        <Grid ColumnSpacing="20" Margin="0,0,0,18">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="106" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Border Width="106" Height="70" CornerRadius="6" VerticalAlignment="Top"
+                  Background="{ThemeResource ControlFillColorSecondaryBrush}">
+            <Image Stretch="UniformToFill"><Image.Source><BitmapImage UriSource="{x:Bind ImageUrl}" /></Image.Source></Image>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="{x:Bind Title}"
+                       FontSize="15" FontWeight="SemiBold"
+                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+            <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+              <Run Text="{x:Bind Source}" /><Run Text=" / " /><Run Text="{x:Bind Age}" />
+            </TextBlock>
+            <TextBlock Text="{x:Bind Summary}"
+                       FontSize="13"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+   </ResourceDictionary>
+  </Page.Resources>
+
   <Grid utu:SafeArea.Insets="VisibleBounds">
-    <TextBlock Text="Hello Uno Platform!"
-               AutomationProperties.AutomationId="HelloTextBlock"
-               FontSize="20"
-               HorizontalAlignment="Center"
-               VerticalAlignment="Center" />
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="256" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Sidebar -->
+    <Grid Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <Grid Margin="16,14,12,10">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <PersonPicture Width="24" Height="24" />
+        <TextBlock Grid.Column="1" Text="RSS Smartfeed" FontWeight="SemiBold" FontSize="14"
+                   VerticalAlignment="Center" Margin="10,0,0,0" />
+        <SymbolIcon Grid.Column="2" Symbol="DockLeft" />
+      </Grid>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <ListView SelectionMode="Single" SelectedIndex="0" ItemContainerStyle="{StaticResource SidebarListViewItemStyle}">
+            <ListViewItem>
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <SymbolIcon Symbol="Calendar" /><TextBlock Text="Today" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListViewItem>
+            <ListViewItem>
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <SymbolIcon Symbol="Add" /><TextBlock Text="Follow sources" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListViewItem>
+            <ListViewItem>
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <SymbolIcon Symbol="Find" /><TextBlock Text="Search" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListViewItem>
+          </ListView>
+
+          <ListView SelectionMode="Single" Margin="0,18,0,0" ItemContainerStyle="{StaticResource SidebarListViewItemStyle}">
+            <ListViewItem>
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <SymbolIcon Symbol="Pin" /><TextBlock Text="Read later" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListViewItem>
+            <ListViewItem>
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <SymbolIcon Symbol="Clock" /><TextBlock Text="Recently read" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListViewItem>
+          </ListView>
+
+          <TextBlock Text="Feeds" Style="{StaticResource SectionLabelStyle}" />
+          <ListView SelectionMode="Single" ItemContainerStyle="{StaticResource SidebarListViewItemStyle}">
+            <ListViewItem>
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <SymbolIcon Symbol="List" /><TextBlock Text="All" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListViewItem>
+            <ListViewItem>
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <SymbolIcon Symbol="Globe" /><TextBlock Text="Windows Central" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListViewItem>
+          </ListView>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- Content -->
+    <Grid Grid.Column="1" Background="{ThemeResource ContentTintBrush}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <Grid Padding="48,18,48,0" ColumnSpacing="4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="Windows Central" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Mark all as read">
+          <SymbolIcon Symbol="Accept" />
+        </Button>
+        <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Share">
+          <SymbolIcon Symbol="Send" />
+        </Button>
+        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Refresh">
+          <SymbolIcon Symbol="Refresh" />
+        </Button>
+        <Button Grid.Column="4" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="More">
+          <SymbolIcon Symbol="More" />
+        </Button>
+      </Grid>
+
+      <mvux:FeedView Grid.Row="1" Source="{Binding Articles}">
+        <mvux:FeedView.ValueTemplate>
+          <DataTemplate>
+            <ListView ItemsSource="{Binding Data}"
+                      ItemTemplate="{StaticResource ArticleTemplate}"
+                      SelectionMode="None"
+                      IsItemClickEnabled="True"
+                      Padding="48,0">
+              <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                  <Setter Property="Padding" Value="0" />
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                  <Setter Property="MinHeight" Value="0" />
+                </Style>
+              </ListView.ItemContainerStyle>
+            </ListView>
+          </DataTemplate>
+        </mvux:FeedView.ValueTemplate>
+      </mvux:FeedView>
+    </Grid>
   </Grid>
 </Page>

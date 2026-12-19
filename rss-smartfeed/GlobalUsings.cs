@@ -11,6 +11,7 @@ global using RssSmartfeed.Models;
 global using RssSmartfeed.Presentation;
 global using RssSmartfeed.Services.Caching;
 global using RssSmartfeed.Services.Endpoints;
+global using RssSmartfeed.Services.Feeds;
 global using Uno.Extensions.Http.Kiota;
 global using ApplicationExecutionState = Windows.ApplicationModel.Activation.ApplicationExecutionState;
 [assembly: Uno.Extensions.Reactive.Config.BindableGenerationTool(3)]

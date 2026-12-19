@@ -1,3 +1,4 @@
+#define BYPASS_LOGIN
 using System.Diagnostics.CodeAnalysis;
 using Uno.Resizetizer;
 
@@ -82,17 +83,28 @@ public partial class App : Application
                     );
 
                 })
+                #if BYPASS_LOGIN
+                // TEMPORARY: login bypassed until the backend is ready. Remove the #define at the top to restore OIDC.
+                .ConfigureServices((context, services) => services.AddSingleton<IAuthenticationService, RssSmartfeed.Services.Auth.BypassAuthenticationService>())
+#else
                 .UseAuthentication(auth =>
     auth.AddOidc(name: "OidcAuthentication")
                 )
+#endif
                 .ConfigureServices((context, services) =>
                 {
-                    // TODO: Register your services
-                    //services.AddSingleton<IMyService, MyService>();
+                    services.AddSingleton<HttpClient>();
+                    services.AddSingleton<IFeedService, FeedService>();
                 })
                 .UseNavigation(ReactiveViewModelMappings.ViewModelMappings, RegisterRoutes)
             );
         MainWindow = builder.Window;
+#if WINDOWS
+        // Frosted glass backdrop (Windows native app only)
+        MainWindow.SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+        // Title bar follows the system light/dark setting like the rest of the app
+        MainWindow.AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
+#endif
 
 #if DEBUG
         MainWindow.UseStudio();
