@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Uno.Resizetizer;
 
-namespace RssSmartfeed;
+namespace SkeinRss;
 
 public partial class App : Application
 {

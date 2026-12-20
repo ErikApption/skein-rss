@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests for the app's platform-independent logic (server address parsing, story layout, read state).
+    The sources are linked instead of referencing the Uno app, so the tests run without the UI runtime.
+  -->
+  <PropertyGroup>
+    <RootNamespace>SkeinRss.Client.Tests</RootNamespace>
+    <AssemblyName>SkeinRss.Client.Tests</AssemblyName>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\skein-rss\Models\Articles.cs" Link="App\Articles.cs" />
+    <Compile Include="..\skein-rss\Services\Api\IRssApi.cs" Link="App\IRssApi.cs" />
+    <Compile Include="..\skein-rss\Services\Feeds\FeedStore.cs" Link="App\FeedStore.cs" />
+    <Compile Include="..\skein-rss\Services\Feeds\AgeFormatter.cs" Link="App\AgeFormatter.cs" />
+    <Compile Include="..\skein-rss\Services\State\ILocalState.cs" Link="App\ILocalState.cs" />
+    <Compile Include="..\skein-rss\Services\Server\ServerUrl.cs" Link="App\ServerUrl.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="coverlet.collector">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="GitHubActionsTestLogger">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>

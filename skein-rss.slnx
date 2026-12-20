@@ -7,26 +7,24 @@
     <File Path="global.json" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="rss-smartfeed.Api.Tests/rss-smartfeed.Api.Tests.csproj" />
-    <Project Path="rss-smartfeed.Client.Tests/rss-smartfeed.Client.Tests.csproj" />
-    <Project Path="rss-smartfeed.Api.Tests/rss-smartfeed.Api.Tests.csproj" />
-    <Project Path="rss-smartfeed.Client.Tests/rss-smartfeed.Client.Tests.csproj" />
-    <Project Path="rss-smartfeed.Tests/rss-smartfeed.Tests.csproj">
+    <Project Path="skein-rss.Api.Tests/skein-rss.Api.Tests.csproj" />
+    <Project Path="skein-rss.Client.Tests/skein-rss.Client.Tests.csproj" />
+    <Project Path="skein-rss.Tests/skein-rss.Tests.csproj">
       <Deploy />
     </Project>
-    <Project Path="rss-smartfeed.UITests/rss-smartfeed.UITests.csproj">
+    <Project Path="skein-rss.UITests/skein-rss.UITests.csproj">
       <Deploy />
     </Project>
   </Folder>
-  <Project Path="rss-smartfeed.Api/rss-smartfeed.Api.csproj" />
-  <Project Path="rss-smartfeed.ApiClient/rss-smartfeed.ApiClient.csproj" />
-  <Project Path="rss-smartfeed.DataContracts/rss-smartfeed.DataContracts.csproj">
+  <Project Path="skein-rss.Api/skein-rss.Api.csproj" />
+  <Project Path="skein-rss.ApiClient/skein-rss.ApiClient.csproj" />
+  <Project Path="skein-rss.DataContracts/skein-rss.DataContracts.csproj">
     <Deploy />
   </Project>
-  <Project Path="rss-smartfeed.Server/rss-smartfeed.Server.csproj">
+  <Project Path="skein-rss.Server/skein-rss.Server.csproj">
     <Deploy />
   </Project>
-  <Project Path="rss-smartfeed/rss-smartfeed.csproj">
+  <Project Path="skein-rss/skein-rss.csproj">
     <Deploy />
   </Project>
 </Solution>

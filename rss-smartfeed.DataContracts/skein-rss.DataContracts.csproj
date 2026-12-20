@@ -1,8 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>RssSmartfeed.DataContracts</RootNamespace>
-    <AssemblyName>RssSmartfeed.DataContracts</AssemblyName>
-    <TargetFramework>net11.0</TargetFramework>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-  </PropertyGroup>
-</Project>

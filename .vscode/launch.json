@@ -9,12 +9,12 @@
       "request": "launch",
       "preLaunchTask": "build-windows",
       // If you change target frameworks, update the program path too.
-      "program": "${workspaceFolder}/rss-smartfeed/bin/Debug/net11.0-windows10.0.26100/RssSmartfeed.exe",
+      "program": "${workspaceFolder}/skein-rss/bin/Debug/net11.0-windows10.0.26100/SkeinRss.exe",
       "args": [],
       "env": {
         "DOTNET_MODIFIABLE_ASSEMBLIES": "debug"
       },
-      "cwd": "${workspaceFolder}/rss-smartfeed/bin/Debug/net11.0-windows10.0.26100",
+      "cwd": "${workspaceFolder}/skein-rss/bin/Debug/net11.0-windows10.0.26100",
       "console": "internalConsole",
       "stopAtEntry": false
     },
@@ -24,13 +24,13 @@
       "request": "launch",
       "preLaunchTask": "build-desktop",
       // If you change target frameworks, update the program path too.
-      "program": "${workspaceFolder}/rss-smartfeed/bin/Debug/net11.0-desktop/RssSmartfeed.dll",
+      "program": "${workspaceFolder}/skein-rss/bin/Debug/net11.0-desktop/SkeinRss.dll",
       "args": [],
-      "launchSettingsProfile": "rss-smartfeed (Desktop)",
+      "launchSettingsProfile": "skein-rss (Desktop)",
       "env": {
         "DOTNET_MODIFIABLE_ASSEMBLIES": "debug"
       },
-      "cwd": "${workspaceFolder}/rss-smartfeed",
+      "cwd": "${workspaceFolder}/skein-rss",
       // For more information about the 'console' field, see https://aka.ms/VSCode-CS-LaunchJson-Console
       "console": "internalConsole",
       "stopAtEntry": false
@@ -40,17 +40,17 @@
       "type": "chrome",
       "request": "launch",
       "url": "http://localhost:5000",
-      "webRoot": "${workspaceFolder}/rss-smartfeed",
+      "webRoot": "${workspaceFolder}/skein-rss",
       "inspectUri": "{wsProtocol}://{url.hostname}:{url.port}/_framework/debug/ws-proxy?browser={browserInspectUri}",
       "timeout": 30000,
       "preLaunchTask": "build-wasm",
       "server": {
         "runtimeExecutable": "dotnet",
         "program": "run",
-        "args": ["--no-build", "-f", "net11.0-browserwasm", "--launch-profile", "rss-smartfeed (WebAssembly)"],
+        "args": ["--no-build", "-f", "net11.0-browserwasm", "--launch-profile", "skein-rss (WebAssembly)"],
         "outputCapture": "std",
         "timeout": 30000,
-        "cwd": "${workspaceFolder}/rss-smartfeed"
+        "cwd": "${workspaceFolder}/skein-rss"
       }
     },
     {
@@ -58,17 +58,17 @@
       "type": "msedge",
       "request": "launch",
       "url": "http://localhost:5000",
-      "webRoot": "${workspaceFolder}/rss-smartfeed",
+      "webRoot": "${workspaceFolder}/skein-rss",
       "inspectUri": "{wsProtocol}://{url.hostname}:{url.port}/_framework/debug/ws-proxy?browser={browserInspectUri}",
       "timeout": 30000,
       "preLaunchTask": "build-wasm",
       "server": {
         "runtimeExecutable": "dotnet",
         "program": "run",
-        "args": ["--no-build", "-f", "net11.0-browserwasm", "--launch-profile", "rss-smartfeed (WebAssembly)"],
+        "args": ["--no-build", "-f", "net11.0-browserwasm", "--launch-profile", "skein-rss (WebAssembly)"],
         "outputCapture": "std",
         "timeout": 30000,
-        "cwd": "${workspaceFolder}/rss-smartfeed"
+        "cwd": "${workspaceFolder}/skein-rss"
       }
     }
   ]

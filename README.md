@@ -1,4 +1,4 @@
-# rss-smartfeed
+# skein-rss
 
 A feed reader with a Uno Platform app (Windows, desktop, WebAssembly) and an ASP.NET Core backend.
 

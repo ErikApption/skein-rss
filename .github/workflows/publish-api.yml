@@ -5,16 +5,16 @@ on:
     branches: [main]
     tags: ["v*"]
     paths:
-      - "rss-smartfeed.Api/**"
-      - "rss-smartfeed.Api.Tests/**"
+      - "skein-rss.Api/**"
+      - "skein-rss.Api.Tests/**"
       - "Directory.*"
       - "global.json"
       - ".github/workflows/publish-api.yml"
   pull_request:
     branches: [main]
     paths:
-      - "rss-smartfeed.Api/**"
-      - "rss-smartfeed.Api.Tests/**"
+      - "skein-rss.Api/**"
+      - "skein-rss.Api.Tests/**"
       - "Directory.*"
       - "global.json"
       - ".github/workflows/publish-api.yml"
@@ -22,7 +22,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}-api
+  # Fixed name, independent of the repository name. ghcr.io requires lowercase, so the owner is lowercased in the metadata step.
+  IMAGE_NAME: skein-rss-api
 
 jobs:
   test:
@@ -34,7 +35,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Test
-        run: dotnet test rss-smartfeed.Api.Tests/rss-smartfeed.Api.Tests.csproj -c Release --logger GitHubActions
+        run: dotnet test skein-rss.Api.Tests/skein-rss.Api.Tests.csproj -c Release --logger GitHubActions
 
   publish:
     name: Build and publish image
@@ -61,7 +62,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -74,7 +75,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: rss-smartfeed.Api/Dockerfile
+          file: skein-rss.Api/Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

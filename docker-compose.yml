@@ -2,7 +2,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: rss-smartfeed.Api/Dockerfile
+      dockerfile: skein-rss.Api/Dockerfile
     ports:
       - "8080:8080"   # REST/JSON, Swagger, gRPC-Web
       - "8081:8081"   # native gRPC (h2c)
@@ -34,7 +34,7 @@ services:
     profiles: [web]
     build:
       context: .
-      dockerfile: rss-smartfeed.Server/Dockerfile
+      dockerfile: skein-rss.Server/Dockerfile
     ports:
       - "8000:8080"
     environment:

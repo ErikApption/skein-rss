@@ -16,11 +16,11 @@
 #     Cors__AllowedOrigins (api)  the web app's address.
 #     Auth__Clients__0__RedirectUris__3 (api)  the web app's address plus /authentication-callback.
 #   The desktop app asks for the API address on its sign-in page (host:port or a full URL). It can also be set
-#   with the RSSSMARTFEED_SERVER environment variable.
+#   with the SkeinRss_SERVER environment variable.
 
 services:
   web:
-    image: ghcr.io/OWNER/rss-smartfeed-web:latest
+    image: ghcr.io/OWNER/skein-rss-web:latest
     restart: unless-stopped
     ports:
       - "8000:8080"            # the WASM app
@@ -30,7 +30,7 @@ services:
       - api
 
   api:
-    image: ghcr.io/OWNER/rss-smartfeed-api:latest
+    image: ghcr.io/OWNER/skein-rss-api:latest
     restart: unless-stopped
     ports:
       - "8080:8080"            # REST/JSON, Swagger, gRPC-Web (used by the browser app)

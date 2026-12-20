@@ -1,7 +1,7 @@
-# RSS SmartFeed backend API
+# Skein RSS backend API
 
-Project: `rss-smartfeed.Api` (`RssSmartfeed.Api`, net11.0, ASP.NET Core). Tests: `rss-smartfeed.Api.Tests`.
-The Uno WASM host (`rss-smartfeed.Server`) and its Weather sample are unchanged.
+Project: `skein-rss.Api` (`SkeinRss.Api`, net11.0, ASP.NET Core). Tests: `skein-rss.Api.Tests`.
+The Uno WASM host (`skein-rss.Server`) and its Weather sample are unchanged.
 
 ## Requirements
 
@@ -104,7 +104,7 @@ The thresholds are defaults to tune later. Lower `SimilarityThreshold` groups lo
 | `Auth:MinPasswordLength` | 8 | |
 | `Auth:KeysPath` | `keys` | Folder for the token signing certificate, created on first start. Docker uses `/data/oidc-keys`. Without a persisted key, a restart would sign everyone out. |
 | `Auth:KeyPassword` | unset | Optional password for the signing certificate file. |
-| `Auth:Clients` | see `appsettings.json` | Registered public (PKCE) clients with their redirect URIs. `rss-smartfeed-wasm` and `rss-smartfeed-desktop` are the apps, `rss-smartfeed-swagger` is the Swagger UI. |
+| `Auth:Clients` | see `appsettings.json` | Registered public (PKCE) clients with their redirect URIs. `skein-rss-wasm` and `skein-rss-desktop` are the apps, `skein-rss-swagger` is the Swagger UI. |
 | `DataProtection:KeysPath` | unset | Persists the keys that protect the sign-in cookie. Set it in Docker (`/data/keys`). |
 | `Cors:AllowedOrigins` | empty | Browser origins allowed to call the API. |
 | `Swagger:Enabled` | `false` | Swagger outside Development. |
@@ -146,8 +146,8 @@ Environment variables use `__` for nesting, for example `Feeds__SummaryHtml=Keep
 ## Running
 
 ```
-dotnet run --project rss-smartfeed.Api          # https://localhost:7180/swagger
-dotnet test rss-smartfeed.Api.Tests
+dotnet run --project skein-rss.Api          # https://localhost:7180/swagger
+dotnet test skein-rss.Api.Tests
 docker compose up --build                       # REST/gRPC-Web on 8080, native gRPC (h2c) on 8081
 ```
 
@@ -157,18 +157,18 @@ Both images are built and published to GitHub Container Registry by GitHub Actio
 
 | Image | Dockerfile | Workflow |
 |---|---|---|
-| `ghcr.io/<owner>/rss-smartfeed-api` | `rss-smartfeed.Api/Dockerfile` | `.github/workflows/publish-api.yml` (runs the API tests first) |
-| `ghcr.io/<owner>/rss-smartfeed-web` | `rss-smartfeed.Server/Dockerfile` | `.github/workflows/publish-web.yml` |
+| `ghcr.io/<owner>/skein-rss-api` | `skein-rss.Api/Dockerfile` | `.github/workflows/publish-api.yml` (runs the API tests first) |
+| `ghcr.io/<owner>/skein-rss-web` | `skein-rss.Server/Dockerfile` | `.github/workflows/publish-web.yml` |
 
 Pushes to `main` publish `latest` and a `sha-` tag. Tags like `v1.2.3` publish `1.2.3` and `1.2`. Pull requests build the image without pushing. A ready-to-edit deployment is in [docker-compose.sample.yml](docker-compose.sample.yml).
 
 Add a migration after a model change:
 
 ```
-dotnet ef migrations add <Name> --project rss-smartfeed.Api --output-dir Data/Migrations
+dotnet ef migrations add <Name> --project skein-rss.Api --output-dir Data/Migrations
 ```
 
-Try it with Swagger: open `/swagger`, choose Authorize, sign in on the API's login page, then call any endpoint. Swagger uses the `rss-smartfeed-swagger` client with PKCE.
+Try it with Swagger: open `/swagger`, choose Authorize, sign in on the API's login page, then call any endpoint. Swagger uses the `skein-rss-swagger` client with PKCE.
 
 ## Task status
 

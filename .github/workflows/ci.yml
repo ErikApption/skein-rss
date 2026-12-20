@@ -16,7 +16,7 @@ env:
 
 jobs:
   smoke_test:
-    name: Smoke Test (Debug Build of rss-smartfeed)
+    name: Smoke Test (Debug Build of skein-rss)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v3
@@ -31,9 +31,9 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v1.3.1
 
-      - name: Build rss-smartfeed (Debug)
+      - name: Build skein-rss (Debug)
         shell: pwsh
-        run: msbuild ./rss-smartfeed/rss-smartfeed.csproj /r
+        run: msbuild ./skein-rss/skein-rss.csproj /r
 
   unit_test:
     name: Unit Tests
@@ -51,10 +51,10 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v1.3.1
 
-      - name: Build rss-smartfeed.Tests (Release)
+      - name: Build skein-rss.Tests (Release)
         shell: pwsh
-        run: msbuild ./rss-smartfeed.Tests/rss-smartfeed.Tests.csproj /p:Configuration=Release /p:OverrideTargetFramework=net10.0 /r
+        run: msbuild ./skein-rss.Tests/skein-rss.Tests.csproj /p:Configuration=Release /p:OverrideTargetFramework=net10.0 /r
 
       - name: Run Unit Tests
         shell: pwsh
-        run: dotnet test ./rss-smartfeed.Tests/rss-smartfeed.Tests.csproj --no-build -c Release --logger GitHubActions --blame-crash --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+        run: dotnet test ./skein-rss.Tests/skein-rss.Tests.csproj --no-build -c Release --logger GitHubActions --blame-crash --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover

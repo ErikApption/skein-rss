@@ -5,24 +5,24 @@ on:
     branches: [main]
     tags: ["v*"]
     paths:
-      - "rss-smartfeed/**"
-      - "rss-smartfeed.Server/**"
-      - "rss-smartfeed.DataContracts/**"
-      - "rss-smartfeed.ApiClient/**"
-      - "rss-smartfeed.Client.Tests/**"
-      - "rss-smartfeed.Api/Protos/**"
+      - "skein-rss/**"
+      - "skein-rss.Server/**"
+      - "skein-rss.DataContracts/**"
+      - "skein-rss.ApiClient/**"
+      - "skein-rss.Client.Tests/**"
+      - "skein-rss.Api/Protos/**"
       - "Directory.*"
       - "global.json"
       - ".github/workflows/publish-web.yml"
   pull_request:
     branches: [main]
     paths:
-      - "rss-smartfeed/**"
-      - "rss-smartfeed.Server/**"
-      - "rss-smartfeed.DataContracts/**"
-      - "rss-smartfeed.ApiClient/**"
-      - "rss-smartfeed.Client.Tests/**"
-      - "rss-smartfeed.Api/Protos/**"
+      - "skein-rss/**"
+      - "skein-rss.Server/**"
+      - "skein-rss.DataContracts/**"
+      - "skein-rss.ApiClient/**"
+      - "skein-rss.Client.Tests/**"
+      - "skein-rss.Api/Protos/**"
       - "Directory.*"
       - "global.json"
       - ".github/workflows/publish-web.yml"
@@ -30,7 +30,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}-web
+  # Fixed name, independent of the repository name. ghcr.io requires lowercase, so the owner is lowercased in the metadata step.
+  IMAGE_NAME: skein-rss-web
 
 jobs:
   test:
@@ -42,7 +43,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Test
-        run: dotnet test rss-smartfeed.Client.Tests/rss-smartfeed.Client.Tests.csproj -c Release --logger GitHubActions
+        run: dotnet test skein-rss.Client.Tests/skein-rss.Client.Tests.csproj -c Release --logger GitHubActions
 
   publish:
     name: Build and publish image
@@ -69,7 +70,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -82,7 +83,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: rss-smartfeed.Server/Dockerfile
+          file: skein-rss.Server/Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
