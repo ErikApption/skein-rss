@@ -1,5 +1,9 @@
 #define BYPASS_LOGIN
 using System.Diagnostics.CodeAnalysis;
+using RssSmartfeed.Services.Api;
+using RssSmartfeed.Services.Server;
+using RssSmartfeed.Services.State;
+using Uno.Extensions.Authentication.Oidc;
 using Uno.Resizetizer;
 
 namespace RssSmartfeed;
@@ -83,18 +87,18 @@ public partial class App : Application
                     );
 
                 })
-                #if BYPASS_LOGIN
-                // TEMPORARY: login bypassed until the backend is ready. Remove the #define at the top to restore OIDC.
-                .ConfigureServices((context, services) => services.AddSingleton<IAuthenticationService, RssSmartfeed.Services.Auth.BypassAuthenticationService>())
-#else
-                .UseAuthentication(auth =>
-    auth.AddOidc(name: "OidcAuthentication")
-                )
-#endif
+                .UseAuthentication(auth => auth.AddOidc(
+                    oidc => oidc
+                        .Authority(ServerLocation.Current)
+                        .ClientId(OperatingSystem.IsBrowser() ? "rss-smartfeed-wasm" : "rss-smartfeed-desktop")
+                        .Scope("openid profile email offline_access api")
+                        .AutoRedirectUriFromWebAuthenticationBroker(),
+                    name: "OidcAuthentication"))
                 .ConfigureServices((context, services) =>
                 {
-                    services.AddSingleton<HttpClient>();
-                    services.AddSingleton<IFeedService, FeedService>();
+                    services.AddSingleton<ILocalState, LocalState>();
+                    services.AddSingleton<IRssApi, RssApi>();
+                    services.AddSingleton<IFeedStore, FeedStore>();
                 })
                 .UseNavigation(ReactiveViewModelMappings.ViewModelMappings, RegisterRoutes)
             );
@@ -138,7 +142,8 @@ public partial class App : Application
 
         routes.Register(
             new RouteMap("Login", View: views.FindByViewModel<LoginModel>()),
-            new RouteMap("Main", View: views.FindByViewModel<MainModel>(), IsDefault: true)
+            new RouteMap("Main", View: views.FindByViewModel<MainModel>(), IsDefault: true),
+            new RouteMap("Sources", View: views.FindByViewModel<SourcesModel>())
         );
     }
 }

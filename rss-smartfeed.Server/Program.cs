@@ -44,6 +44,17 @@ try
     app.MapFallbackToFile("index.html");
 
     app.MapWeatherApi();
+
+    // Tells the hosted WebAssembly app which API server to use. Set Client__ApiBaseUrl (for example in
+    // docker compose) to the address browsers use to reach the API. Empty means the app decides.
+    app.MapGet("/client-config.json", (IConfiguration configuration, HttpContext http) =>
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var url = configuration["Client:ApiBaseUrl"];
+        return Results.Text(
+            $$"""{"apiBaseUrl":{{System.Text.Json.JsonSerializer.Serialize(string.IsNullOrWhiteSpace(url) ? null : url)}}}""",
+            "application/json");
+    });
     app.UseStaticFiles();
 
     await app.RunAsync();

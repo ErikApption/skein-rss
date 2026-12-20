@@ -1,0 +1,176 @@
+syntax = "proto3";
+
+package rssfeed.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+option csharp_namespace = "RssSmartfeed.Api.Grpc";
+
+// Searches for feeds to subscribe to (backed by Feedly's public search).
+service FeedSearch {
+  rpc Search (SearchRequest) returns (SearchResponse) {
+    option (google.api.http) = {
+      get: "/v1/feeds/search"
+    };
+  }
+}
+
+// Manages the signed-in user's feed subscriptions and categories.
+service Subscriptions {
+  rpc Add (AddSubscriptionRequest) returns (Subscription) {
+    option (google.api.http) = {
+      post: "/v1/subscriptions"
+      body: "*"
+    };
+  }
+
+  rpc List (google.protobuf.Empty) returns (ListSubscriptionsResponse) {
+    option (google.api.http) = {
+      get: "/v1/subscriptions"
+    };
+  }
+
+  rpc Remove (RemoveSubscriptionRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/v1/subscriptions/{subscription_id}"
+    };
+  }
+
+  rpc SetCategory (SetCategoryRequest) returns (Subscription) {
+    option (google.api.http) = {
+      put: "/v1/subscriptions/{subscription_id}/category"
+      body: "*"
+    };
+  }
+}
+
+// Returns cached feed content for every subscription in a single call.
+service Feeds {
+  rpc GetUpdates (GetUpdatesRequest) returns (GetUpdatesResponse) {
+    option (google.api.http) = {
+      get: "/v1/updates"
+    };
+  }
+}
+
+message SearchRequest {
+  string query = 1;
+  // Maximum number of results (default 20, maximum 50).
+  int32 count = 2;
+}
+
+message SearchResponse {
+  repeated FeedSearchResult results = 1;
+}
+
+message FeedSearchResult {
+  // Feedly feed id, for example "feed/https://example.com/rss".
+  string feed_id = 1;
+  // The RSS/Atom feed URL.
+  string feed_url = 2;
+  string title = 3;
+  string description = 4;
+  string website = 5;
+  string icon_url = 6;
+  repeated string topics = 7;
+  string language = 8;
+  int64 subscribers = 9;
+  double velocity = 10;
+}
+
+message AddSubscriptionRequest {
+  // A feed URL, or a web page URL that advertises a feed.
+  string url = 1;
+  // Optional topics (for example from a search result), used for auto-categorization.
+  repeated string topics = 2;
+  // Optional title override.
+  string title = 3;
+}
+
+message RemoveSubscriptionRequest {
+  int64 subscription_id = 1;
+}
+
+message SetCategoryRequest {
+  int64 subscription_id = 1;
+  // The category name. It is created for the user when it does not exist.
+  string category_name = 2;
+}
+
+message Subscription {
+  int64 subscription_id = 1;
+  string feed_url = 2;
+  string title = 3;
+  string site_url = 4;
+  string icon_url = 5;
+  int64 category_id = 6;
+  string category_name = 7;
+  bool category_is_auto = 8;
+}
+
+message ListSubscriptionsResponse {
+  repeated Subscription subscriptions = 1;
+}
+
+message GetUpdatesRequest {
+  // Items published in the last N days (default 1, maximum 30).
+  int32 days = 1;
+}
+
+message GetUpdatesResponse {
+  // Metadata for every subscription, sent once. Items refer to it by subscription_id.
+  repeated FeedInfo feeds = 1;
+  repeated CategoryStories categories = 2;
+  google.protobuf.Timestamp generated_at = 3;
+  // Subscriptions whose last refresh failed. Their cached items (if any) are still returned.
+  repeated FeedError errors = 4;
+}
+
+message FeedInfo {
+  int64 subscription_id = 1;
+  string title = 2;
+  string feed_url = 3;
+  string site_url = 4;
+  string icon_url = 5;
+  int64 category_id = 6;
+}
+
+message CategoryStories {
+  int64 category_id = 1;
+  string name = 2;
+  // Newest first.
+  repeated Story stories = 3;
+}
+
+// A composite tile: the same news reported by one or more feeds.
+// A story with no alternates is a plain item.
+message Story {
+  // The item id of the lead item.
+  int64 story_id = 1;
+  FeedItem lead = 2;
+  // Similar items from other feeds.
+  repeated FeedItem alternates = 3;
+  // Publish time of the newest item in the story.
+  google.protobuf.Timestamp published_at = 4;
+}
+
+message FeedItem {
+  int64 item_id = 1;
+  int64 subscription_id = 2;
+  string title = 3;
+  string link = 4;
+  // Plain text, or sanitized HTML when summary_is_html is true.
+  string summary = 5;
+  bool summary_is_html = 6;
+  string author = 7;
+  // Link to the original image. The server does not proxy images.
+  string image_url = 8;
+  google.protobuf.Timestamp published_at = 9;
+}
+message FeedError {
+  int64 subscription_id = 1;
+  string feed_url = 2;
+  string message = 3;
+}

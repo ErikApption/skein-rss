@@ -490,3 +490,7 @@ $RECYCLE.BIN/
 solution-config.props
 # Publish Profiles
 !**/Properties/PublishProfiles/*.pubxml
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal

@@ -1,4 +1,5 @@
 <Page x:Class="RssSmartfeed.Presentation.MainPage"
+      x:Name="RootPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:local="using:RssSmartfeed.Presentation"
@@ -28,20 +29,46 @@
       <Setter Property="CornerRadius" Value="6" />
     </Style>
 
+    <Style x:Key="SidebarButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Margin" Value="8,1" />
+    </Style>
+
     <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
       <Setter Property="Margin" Value="20,20,0,6" />
     </Style>
 
-    <DataTemplate x:Key="ArticleTemplate" x:DataType="models:FeedItem">
+    <DataTemplate x:Key="SidebarItemTemplate" x:DataType="models:SidebarItem">
+      <StackPanel Orientation="Horizontal">
+        <Border Width="{x:Bind Indent}" />
+        <TextBlock Text="{x:Bind Title}" Visibility="{x:Bind IsCategory}" FontWeight="SemiBold"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <TextBlock Text="{x:Bind Title}" Visibility="{x:Bind IsFeed}"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="AlternateTemplate" x:DataType="models:ArticleItem">
+      <HyperlinkButton NavigateUri="{x:Bind Link}" Padding="0,2" HorizontalAlignment="Left">
+        <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
+          <Run Text="{x:Bind Source}" FontWeight="SemiBold" /><Run Text=" / " /><Run Text="{x:Bind Age}" /><Run Text="  " /><Run Text="{x:Bind Title}" />
+        </TextBlock>
+      </HyperlinkButton>
+    </DataTemplate>
+
+    <DataTemplate x:Key="StoryTemplate" x:DataType="models:StoryTile">
       <StackPanel>
         <TextBlock Text="{x:Bind DateHeader}"
                    Visibility="{x:Bind ShowDateHeader}"
                    FontSize="14"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                    Margin="0,28,0,16" />
-        <Grid ColumnSpacing="20" Margin="0,0,0,18">
+        <Grid ColumnSpacing="20" Margin="0,0,0,18" Opacity="{x:Bind TitleOpacity}">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="106" />
             <ColumnDefinition Width="*" />
@@ -61,6 +88,20 @@
                        FontSize="13"
                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+            <!-- Other feeds' versions of the same news -->
+            <Expander Visibility="{x:Bind HasAlternates}"
+                      Header="{x:Bind MoreSources}"
+                      HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Stretch"
+                      Margin="0,4,0,0">
+              <ItemsControl ItemsSource="{x:Bind Alternates}" ItemTemplate="{StaticResource AlternateTemplate}" />
+            </Expander>
+            <Button Content="{x:Bind ReadLaterLabel}"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    FontSize="12"
+                    Padding="0,2"
+                    Command="{Binding DataContext.ToggleReadLater, ElementName=RootPage}"
+                    CommandParameter="{x:Bind}" />
           </StackPanel>
         </Grid>
       </StackPanel>
@@ -79,73 +120,69 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
-
       <Grid Margin="16,14,12,10">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <PersonPicture Width="24" Height="24" />
         <TextBlock Grid.Column="1" Text="RSS Smartfeed" FontWeight="SemiBold" FontSize="14"
                    VerticalAlignment="Center" Margin="10,0,0,0" />
-        <SymbolIcon Grid.Column="2" Symbol="DockLeft" />
       </Grid>
 
       <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
         <StackPanel>
-          <ListView SelectionMode="Single" SelectedIndex="0" ItemContainerStyle="{StaticResource SidebarListViewItemStyle}">
-            <ListViewItem>
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <SymbolIcon Symbol="Calendar" /><TextBlock Text="Today" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListViewItem>
-            <ListViewItem>
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <SymbolIcon Symbol="Add" /><TextBlock Text="Follow sources" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListViewItem>
-            <ListViewItem>
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <SymbolIcon Symbol="Find" /><TextBlock Text="Search" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListViewItem>
-          </ListView>
+          <Button Style="{StaticResource SidebarButtonStyle}" Command="{Binding ShowToday}">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <SymbolIcon Symbol="Calendar" /><TextBlock Text="Today" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource SidebarButtonStyle}" Command="{Binding FollowSources}">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <SymbolIcon Symbol="Add" /><TextBlock Text="Follow sources" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
 
-          <ListView SelectionMode="Single" Margin="0,18,0,0" ItemContainerStyle="{StaticResource SidebarListViewItemStyle}">
-            <ListViewItem>
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <SymbolIcon Symbol="Pin" /><TextBlock Text="Read later" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListViewItem>
-            <ListViewItem>
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <SymbolIcon Symbol="Clock" /><TextBlock Text="Recently read" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListViewItem>
-          </ListView>
+          <Button Style="{StaticResource SidebarButtonStyle}" Command="{Binding ShowReadLater}" Margin="8,18,8,1">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <SymbolIcon Symbol="Pin" /><TextBlock Text="Read later" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource SidebarButtonStyle}" Command="{Binding ShowRecent}">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <SymbolIcon Symbol="Clock" /><TextBlock Text="Recently read" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
 
           <TextBlock Text="Feeds" Style="{StaticResource SectionLabelStyle}" />
-          <ListView SelectionMode="Single" ItemContainerStyle="{StaticResource SidebarListViewItemStyle}">
-            <ListViewItem>
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <SymbolIcon Symbol="List" /><TextBlock Text="All" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListViewItem>
-            <ListViewItem>
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <SymbolIcon Symbol="Globe" /><TextBlock Text="Windows Central" VerticalAlignment="Center" />
-              </StackPanel>
-            </ListViewItem>
-          </ListView>
+          <mvux:FeedView Source="{Binding Sidebar}">
+            <mvux:FeedView.ValueTemplate>
+              <DataTemplate>
+                <ListView ItemsSource="{Binding Data}"
+                          ItemTemplate="{StaticResource SidebarItemTemplate}"
+                          ItemContainerStyle="{StaticResource SidebarListViewItemStyle}"
+                          SelectionMode="None"
+                          IsItemClickEnabled="True"
+                          utu:CommandExtensions.Command="{Binding DataContext.Select, ElementName=RootPage}" />
+              </DataTemplate>
+            </mvux:FeedView.ValueTemplate>
+          </mvux:FeedView>
         </StackPanel>
       </ScrollViewer>
+
+      <Button Grid.Row="2" Style="{StaticResource SidebarButtonStyle}" Command="{Binding SignOut}" Margin="8,4,8,12">
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <SymbolIcon Symbol="BlockContact" /><TextBlock Text="Sign out" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
     </Grid>
 
     <!-- Content -->
     <Grid Grid.Column="1" Background="{ThemeResource ContentTintBrush}">
       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
@@ -153,33 +190,36 @@
       <Grid Padding="48,18,48,0" ColumnSpacing="4">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="220" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock Text="Windows Central" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Mark all as read">
+        <TextBlock Text="{Binding Heading}" FontSize="26" FontWeight="Bold" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1"
+                 PlaceholderText="Search stories"
+                 Text="{Binding Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 VerticalAlignment="Center" />
+        <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Mark all as read"
+                Command="{Binding MarkAllRead}">
           <SymbolIcon Symbol="Accept" />
         </Button>
-        <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Share">
-          <SymbolIcon Symbol="Send" />
-        </Button>
-        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Refresh">
+        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="Refresh"
+                Command="{Binding Refresh}">
           <SymbolIcon Symbol="Refresh" />
-        </Button>
-        <Button Grid.Column="4" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="More">
-          <SymbolIcon Symbol="More" />
         </Button>
       </Grid>
 
-      <mvux:FeedView Grid.Row="1" Source="{Binding Articles}">
+      <TextBlock Grid.Row="1" Text="{Binding Notice}" Padding="48,6,48,0" FontSize="12"
+                 Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" />
+
+      <mvux:FeedView Grid.Row="2" Source="{Binding Stories}">
         <mvux:FeedView.ValueTemplate>
           <DataTemplate>
             <ListView ItemsSource="{Binding Data}"
-                      ItemTemplate="{StaticResource ArticleTemplate}"
+                      ItemTemplate="{StaticResource StoryTemplate}"
                       SelectionMode="None"
                       IsItemClickEnabled="True"
+                      utu:CommandExtensions.Command="{Binding DataContext.Open, ElementName=RootPage}"
                       Padding="48,0">
               <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
@@ -191,6 +231,24 @@
             </ListView>
           </DataTemplate>
         </mvux:FeedView.ValueTemplate>
+        <mvux:FeedView.NoneTemplate>
+          <DataTemplate>
+            <TextBlock Text="Nothing here yet. Follow some sources to fill this page."
+                       Margin="48,32" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          </DataTemplate>
+        </mvux:FeedView.NoneTemplate>
+        <mvux:FeedView.ErrorTemplate>
+          <DataTemplate>
+            <StackPanel Margin="48,32" Spacing="12">
+              <TextBlock Text="The stories could not be loaded. If this keeps happening, sign out and sign in again."
+                         TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Try again" Command="{Binding DataContext.Refresh, ElementName=RootPage}" />
+                <Button Content="Sign out" Command="{Binding DataContext.SignOut, ElementName=RootPage}" />
+              </StackPanel>
+            </StackPanel>
+          </DataTemplate>
+        </mvux:FeedView.ErrorTemplate>
       </mvux:FeedView>
     </Grid>
   </Grid>

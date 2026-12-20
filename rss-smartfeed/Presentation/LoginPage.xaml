@@ -11,20 +11,25 @@
       Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
   <Grid utu:SafeArea.Insets="VisibleBounds">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition />
-    </Grid.RowDefinitions>
-    <utu:NavigationBar Content="{Binding Title}" />
+    <StackPanel HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Width="360"
+                Spacing="16">
+      <TextBlock Text="RSS Smartfeed" FontSize="28" FontWeight="Bold" />
+      <TextBlock Text="Sign in to your server to read your feeds."
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
 
-    <StackPanel Grid.Row="1"
-          HorizontalAlignment="Center"
-          VerticalAlignment="Center"
-          Width="200"
-          Spacing="16">
-      <Button Content="Login"
-          Command="{Binding Login}"
-          HorizontalAlignment="Stretch" />
+      <TextBox Header="Server"
+               PlaceholderText="host:port or https://example.com"
+               Text="{Binding ServerAddress, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+      <Button Content="Sign in"
+              Command="{Binding Login}"
+              Style="{StaticResource AccentButtonStyle}"
+              HorizontalAlignment="Stretch" />
+
+      <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
+                 Foreground="{ThemeResource SystemFillColorCautionBrush}" />
     </StackPanel>
   </Grid>
 </Page>

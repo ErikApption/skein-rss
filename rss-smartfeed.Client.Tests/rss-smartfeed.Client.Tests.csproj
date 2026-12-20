@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests for the app's platform-independent logic (server address parsing, story layout, read state).
+    The sources are linked instead of referencing the Uno app, so the tests run without the UI runtime.
+  -->
+  <PropertyGroup>
+    <RootNamespace>RssSmartfeed.Client.Tests</RootNamespace>
+    <AssemblyName>RssSmartfeed.Client.Tests</AssemblyName>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\rss-smartfeed\Models\Articles.cs" Link="App\Articles.cs" />
+    <Compile Include="..\rss-smartfeed\Services\Api\IRssApi.cs" Link="App\IRssApi.cs" />
+    <Compile Include="..\rss-smartfeed\Services\Feeds\FeedStore.cs" Link="App\FeedStore.cs" />
+    <Compile Include="..\rss-smartfeed\Services\Feeds\AgeFormatter.cs" Link="App\AgeFormatter.cs" />
+    <Compile Include="..\rss-smartfeed\Services\State\ILocalState.cs" Link="App\ILocalState.cs" />
+    <Compile Include="..\rss-smartfeed\Services\Server\ServerUrl.cs" Link="App\ServerUrl.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="coverlet.collector">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="GitHubActionsTestLogger">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>

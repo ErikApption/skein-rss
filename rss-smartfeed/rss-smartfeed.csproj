@@ -61,6 +61,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\rss-smartfeed.DataContracts\rss-smartfeed.DataContracts.csproj" />
+    <ProjectReference Include="..\rss-smartfeed.ApiClient\rss-smartfeed.ApiClient.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Net.Client.Web" />
   </ItemGroup>
 
 </Project>

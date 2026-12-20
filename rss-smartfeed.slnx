@@ -7,6 +7,10 @@
     <File Path="global.json" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="rss-smartfeed.Api.Tests/rss-smartfeed.Api.Tests.csproj" />
+    <Project Path="rss-smartfeed.Client.Tests/rss-smartfeed.Client.Tests.csproj" />
+    <Project Path="rss-smartfeed.Api.Tests/rss-smartfeed.Api.Tests.csproj" />
+    <Project Path="rss-smartfeed.Client.Tests/rss-smartfeed.Client.Tests.csproj" />
     <Project Path="rss-smartfeed.Tests/rss-smartfeed.Tests.csproj">
       <Deploy />
     </Project>
@@ -14,6 +18,8 @@
       <Deploy />
     </Project>
   </Folder>
+  <Project Path="rss-smartfeed.Api/rss-smartfeed.Api.csproj" />
+  <Project Path="rss-smartfeed.ApiClient/rss-smartfeed.ApiClient.csproj" />
   <Project Path="rss-smartfeed.DataContracts/rss-smartfeed.DataContracts.csproj">
     <Deploy />
   </Project>
