@@ -25,7 +25,10 @@ public sealed class RssApi : IRssApi, IDisposable
     public RssApi(ITokenCache tokens, IAuthenticationService auth)
     {
         _auth = auth;
-        var handler = new GrpcWebHandler(GrpcWebMode.GrpcWeb, new AccessTokenHandler(tokens) { InnerHandler = new HttpClientHandler() });
+        var handler = new GrpcWebHandler(GrpcWebMode.GrpcWeb, new AccessTokenHandler(tokens)
+        {
+            InnerHandler = new Http11Handler { InnerHandler = new HttpClientHandler() },
+        });
         _channel = GrpcChannel.ForAddress(ServerLocation.Current, new GrpcChannelOptions
         {
             HttpHandler = handler,
@@ -128,7 +131,8 @@ public sealed class RssApi : IRssApi, IDisposable
     }
 
     private static FollowedSource ToSource(Rpc.Subscription s) =>
-        new(s.SubscriptionId, s.Title, s.FeedUrl, s.CategoryName, s.CategoryIsAuto);
+        new(s.SubscriptionId, s.Title, s.FeedUrl, s.CategoryName, s.CategoryIsAuto,
+            Uri.TryCreate(s.IconUrl, UriKind.Absolute, out var icon) ? icon : null);
 
     private static UpdatesResult ToResult(Rpc.GetUpdatesResponse response)
     {

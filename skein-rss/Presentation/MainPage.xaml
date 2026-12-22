@@ -16,11 +16,18 @@
     <ResourceDictionary.ThemeDictionaries>
       <ResourceDictionary x:Key="Light">
         <SolidColorBrush x:Key="ContentTintBrush" Color="#F3F3F3" Opacity="0.15" />
+        <!-- Source and age line under each story title -->
+        <SolidColorBrush x:Key="StorySourceBrush" Color="#C42B1C" />
       </ResourceDictionary>
       <ResourceDictionary x:Key="Dark">
         <SolidColorBrush x:Key="ContentTintBrush" Color="#202020" Opacity="0.15" />
+        <SolidColorBrush x:Key="StorySourceBrush" Color="#FF99A4" />
       </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
+
+    <!-- Width of the reading column. Wider panes add space on both sides, like Feedly. -->
+    <x:Double x:Key="ReadingWidth">720</x:Double>
+    <x:Double x:Key="PaddedReadingWidth">816</x:Double>
 
     <Style x:Key="SidebarListViewItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
       <Setter Property="MinHeight" Value="34" />
@@ -62,7 +69,7 @@
     </DataTemplate>
 
     <DataTemplate x:Key="StoryTemplate" x:DataType="models:StoryTile">
-      <StackPanel>
+      <StackPanel MaxWidth="{StaticResource ReadingWidth}" HorizontalAlignment="Stretch">
         <TextBlock Text="{x:Bind DateHeader}"
                    Visibility="{x:Bind ShowDateHeader}"
                    FontSize="14"
@@ -81,7 +88,7 @@
             <TextBlock Text="{x:Bind Title}"
                        FontSize="15" FontWeight="SemiBold"
                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-            <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+            <TextBlock FontSize="12" Foreground="{ThemeResource StorySourceBrush}">
               <Run Text="{x:Bind Source}" /><Run Text=" / " /><Run Text="{x:Bind Age}" />
             </TextBlock>
             <TextBlock Text="{x:Bind Summary}"
@@ -187,7 +194,7 @@
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
-      <Grid Padding="48,18,48,0" ColumnSpacing="4">
+      <Grid Padding="48,18,48,0" ColumnSpacing="4" MaxWidth="{StaticResource PaddedReadingWidth}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="220" />
@@ -209,7 +216,7 @@
         </Button>
       </Grid>
 
-      <TextBlock Grid.Row="1" Text="{Binding Notice}" Padding="48,6,48,0" FontSize="12"
+      <TextBlock Grid.Row="1" Text="{Binding Notice}" Padding="48,6,48,0" FontSize="12" MaxWidth="{StaticResource PaddedReadingWidth}"
                  Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" />
 
       <mvux:FeedView Grid.Row="2" Source="{Binding Stories}">
@@ -234,12 +241,12 @@
         <mvux:FeedView.NoneTemplate>
           <DataTemplate>
             <TextBlock Text="Nothing here yet. Follow some sources to fill this page."
-                       Margin="48,32" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                       Margin="48,32" MaxWidth="{StaticResource ReadingWidth}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           </DataTemplate>
         </mvux:FeedView.NoneTemplate>
         <mvux:FeedView.ErrorTemplate>
           <DataTemplate>
-            <StackPanel Margin="48,32" Spacing="12">
+            <StackPanel Margin="48,32" Spacing="12" MaxWidth="{StaticResource ReadingWidth}">
               <TextBlock Text="The stories could not be loaded. If this keeps happening, sign out and sign in again."
                          TextWrapping="Wrap" />
               <StackPanel Orientation="Horizontal" Spacing="8">

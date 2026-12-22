@@ -56,7 +56,7 @@ public partial record SidebarItem(SelectionKind Kind, long Id, string Title, boo
 }
 
 /// <summary>A feed the user follows.</summary>
-public record FollowedSource(long SubscriptionId, string Title, string FeedUrl, string CategoryName, bool CategoryIsAuto)
+public record FollowedSource(long SubscriptionId, string Title, string FeedUrl, string CategoryName, bool CategoryIsAuto, Uri? IconUrl = null)
 {
     public string Subtitle => $"{CategoryName}{(CategoryIsAuto ? " (auto)" : "")} / {FeedUrl}";
 }

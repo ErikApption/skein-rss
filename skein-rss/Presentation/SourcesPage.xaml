@@ -11,22 +11,44 @@
 
   <Page.Resources>
     <DataTemplate x:Key="ResultTemplate" x:DataType="models:SearchHit">
-      <StackPanel Padding="0,8" Spacing="2">
-        <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-        <TextBlock Text="{x:Bind Description}" FontSize="12" MaxLines="2" TextWrapping="Wrap"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}">
-          <Run Text="{x:Bind TopicsText}" /><Run Text="  " /><Run Text="{x:Bind SubscribersText}" />
-        </TextBlock>
-      </StackPanel>
+      <Grid Padding="0,8" ColumnSpacing="10">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid Width="40" Height="40" VerticalAlignment="Top"
+              Background="{ThemeResource ControlFillColorSecondaryBrush}" CornerRadius="6">
+          <FontIcon Glyph="&#xE774;" FontSize="20" />
+          <Image Width="40" Height="40" Stretch="Uniform"><Image.Source><BitmapImage UriSource="{x:Bind IconUrl}" /></Image.Source></Image>
+        </Grid>
+        <StackPanel Grid.Column="1" Spacing="2">
+          <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{x:Bind Description}" FontSize="12" MaxLines="2" TextWrapping="Wrap"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+            <Run Text="{x:Bind TopicsText}" /><Run Text="  " /><Run Text="{x:Bind SubscribersText}" />
+          </TextBlock>
+        </StackPanel>
+      </Grid>
     </DataTemplate>
 
     <DataTemplate x:Key="FollowingTemplate" x:DataType="models:FollowedSource">
-      <StackPanel Padding="0,6">
-        <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-        <TextBlock Text="{x:Bind Subtitle}" FontSize="12" TextTrimming="CharacterEllipsis"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-      </StackPanel>
+      <Grid Padding="0,6" ColumnSpacing="10">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid Width="40" Height="40" VerticalAlignment="Center"
+              Background="{ThemeResource ControlFillColorSecondaryBrush}" CornerRadius="6">
+          <FontIcon Glyph="&#xE774;" FontSize="20" />
+          <Image Width="40" Height="40" Stretch="Uniform"><Image.Source><BitmapImage UriSource="{x:Bind IconUrl}" /></Image.Source></Image>
+        </Grid>
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{x:Bind Subtitle}" FontSize="12" TextTrimming="CharacterEllipsis"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+      </Grid>
     </DataTemplate>
   </Page.Resources>
 

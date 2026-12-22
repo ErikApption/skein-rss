@@ -8,12 +8,14 @@ public partial record MainModel
     private readonly IAuthenticationService _authentication;
     private readonly IFeedStore _store;
     private readonly INavigator _navigator;
+    private readonly IDispatcher _dispatcher;
 
-    public MainModel(IAuthenticationService authentication, IFeedStore store, INavigator navigator)
+    public MainModel(IAuthenticationService authentication, IFeedStore store, INavigator navigator, IDispatcher dispatcher)
     {
         _authentication = authentication;
         _store = store;
         _navigator = navigator;
+        _dispatcher = dispatcher;
     }
 
     /// <summary>What the list shows: Today, everything, a category, one feed, read later or recently read.</summary>
@@ -27,15 +29,41 @@ public partial record MainModel
 
     public IFeed<string> Heading => Current.Select(c => c.Title);
 
-    public IFeed<string> Notice => Revision.SelectAsync(async (_, ct) => await _store.GetNoticeAsync(ct));
+    public IFeed<string> Notice => Revision.SelectAsync(async (_, ct) =>
+        await SignedIn(() => _store.GetNoticeAsync(ct), ""));
 
     public IListFeed<SidebarItem> Sidebar =>
-        Revision.SelectAsync(async (_, ct) => await _store.GetSidebarAsync(ct)).AsListFeed();
+        Revision.SelectAsync(async (_, ct) =>
+            await SignedIn(() => _store.GetSidebarAsync(ct), ImmutableList<SidebarItem>.Empty)).AsListFeed();
 
     public IListFeed<StoryTile> Stories =>
         Feed.Combine(Current, Query, Revision)
-            .SelectAsync(async (inputs, ct) => await _store.GetTilesAsync(inputs.Item1, inputs.Item2, ct))
+            .SelectAsync(async (inputs, ct) =>
+                await SignedIn(() => _store.GetTilesAsync(inputs.Item1, inputs.Item2, ct), ImmutableList<StoryTile>.Empty))
             .AsListFeed();
+
+    /// <summary>
+    /// Runs a server call. When the session can no longer be refreshed, goes to the login page instead of
+    /// leaving the feed in an error state. Several feeds can hit this at once; only the first navigates.
+    /// </summary>
+    private async Task<T> SignedIn<T>(Func<Task<T>> load, T empty)
+    {
+        try
+        {
+            return await load();
+        }
+        catch (SessionExpiredException)
+        {
+            if (Interlocked.Exchange(ref _signingOut, 1) == 0)
+            {
+                await _dispatcher.NavigateOnUi(() => _navigator.NavigateViewModelAsync<LoginModel>(this, qualifier: Qualifiers.ClearBackStack));
+            }
+
+            return empty;
+        }
+    }
+
+    private int _signingOut;
 
     public ValueTask ShowToday(CancellationToken ct) => Current.Update(_ => Selection.Today, ct);
 
@@ -78,11 +106,11 @@ public partial record MainModel
     }
 
     public async ValueTask FollowSources(CancellationToken ct) =>
-        await _navigator.NavigateViewModelAsync<SourcesModel>(this);
+        await _dispatcher.NavigateOnUi(() => _navigator.NavigateViewModelAsync<SourcesModel>(this), ct);
 
     public async ValueTask SignOut(CancellationToken ct)
     {
-        await _authentication.LogoutAsync(ct);
-        await _navigator.NavigateViewModelAsync<LoginModel>(this, qualifier: Qualifiers.ClearBackStack);
+        await _authentication.LogoutAsync(_dispatcher, ct);
+        await _dispatcher.NavigateOnUi(() => _navigator.NavigateViewModelAsync<LoginModel>(this, qualifier: Qualifiers.ClearBackStack), ct);
     }
 }

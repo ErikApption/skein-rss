@@ -35,16 +35,22 @@ public partial record LoginModel(IDispatcher Dispatcher, INavigator Navigator, I
         {
             if (await Authentication.LoginAsync(Dispatcher))
             {
-                await Navigator.NavigateViewModelAsync<MainModel>(this, qualifier: Qualifiers.ClearBackStack);
+                await Dispatcher.NavigateOnUi(() => Navigator.NavigateViewModelAsync<MainModel>(this, qualifier: Qualifiers.ClearBackStack), token);
             }
             else
             {
                 await Message.Update(_ => "Sign-in was cancelled or failed.", token);
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             await Message.Update(_ => $"Could not reach {entered}. Check the address and that the server is running.", token);
+        }
+        catch (Exception ex)
+        {
+            // MVUX commands swallow unhandled exceptions, which makes the button look dead. Show it instead.
+            System.Diagnostics.Debug.WriteLine($"Sign-in failed: {ex}");
+            await Message.Update(_ => $"Sign-in failed: {ex.GetType().Name}: {ex.Message}", token);
         }
     }
 }

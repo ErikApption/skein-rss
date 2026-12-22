@@ -19,12 +19,27 @@ public partial class App : Application
         this.InitializeComponent();
     }
 
+    /// <summary>Redirect URI for the desktop and Windows heads. Registered on the server for skein-rss-desktop.</summary>
+    private const string DesktopRedirectUri = "http://localhost:52301/authentication-callback";
+
     protected Window? MainWindow { get; private set; }
     protected IHost? Host { get; private set; }
 
     [SuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "Uno.Extensions APIs are used in a way that is safe for trimming in this template context.")]
     protected async override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // Load the saved/hosted server address before the OIDC authority below reads it.
+        await ServerLocation.InitializeAsync();
+
+#if !WINDOWS
+        if (!OperatingSystem.IsBrowser())
+        {
+            // The desktop sign-in broker listens on a random localhost port unless pinned. The server only
+            // accepts the redirect URI registered for skein-rss-desktop, so use exactly that one.
+            Uno.WinRTFeatureConfiguration.WebAuthenticationBroker.DefaultReturnUri = new Uri(DesktopRedirectUri);
+        }
+#endif
+
         var builder = this.CreateBuilder(args)
             // Add navigation support for toolkit controls such as TabBar and NavigationView
             .UseToolkitNavigation()
@@ -92,13 +107,26 @@ public partial class App : Application
                         .Authority(ServerLocation.Current)
                         .ClientId(OperatingSystem.IsBrowser() ? "skein-rss-wasm" : "skein-rss-desktop")
                         .Scope("openid profile email offline_access api")
+#if WINDOWS
+                        // WebAuthenticationBroker.GetCurrentApplicationCallbackUri() is a UWP API and throws
+                        // (0x800706BD) in a WinAppSDK app, so the redirect is set explicitly here. It must
+                        // match what LoopbackBrowser listens on and what the server registers for the client.
+                        .RedirectUri(DesktopRedirectUri)
+                        .PostLogoutRedirectUri(DesktopRedirectUri),
+#else
                         .AutoRedirectUriFromWebAuthenticationBroker(),
+#endif
                     name: "OidcAuthentication"))
                 .ConfigureServices((context, services) =>
                 {
                     services.AddSingleton<ILocalState, LocalState>();
                     services.AddSingleton<IRssApi, RssApi>();
                     services.AddSingleton<IFeedStore, FeedStore>();
+#if WINDOWS
+                    // Replaces Uno's WinUIEx-based sign-in browser, which only works in a packaged app.
+                    // Registered after UseAuthentication, so this registration is the one resolved.
+                    services.AddSingleton<Duende.IdentityModel.OidcClient.Browser.IBrowser, SkeinRss.Services.Auth.LoopbackBrowser>();
+#endif
                 })
                 .UseNavigation(ReactiveViewModelMappings.ViewModelMappings, RegisterRoutes)
             );
@@ -118,7 +146,17 @@ public partial class App : Application
         async Task InitialNavigate(IServiceProvider services, INavigator navigator)
         {
             var auth = services.GetRequiredService<IAuthenticationService>();
-            var authenticated = await auth.RefreshAsync();
+            bool authenticated;
+            try
+            {
+                authenticated = await auth.RefreshAsync();
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                // A Windows API failed while checking the stored session.
+                // Treat as signed out and show the login page.
+                authenticated = false;
+            }
             if (authenticated)
             {
                 await navigator.NavigateViewModelAsync<MainModel>(this, qualifier: Qualifiers.ClearBackStack);
@@ -137,7 +175,8 @@ public partial class App : Application
     {
         views.Register(
             new ViewMap<LoginPage, LoginModel>(),
-            new ViewMap<MainPage, MainModel>()
+            new ViewMap<MainPage, MainModel>(),
+            new ViewMap<SourcesPage, SourcesModel>()
         );
 
         routes.Register(

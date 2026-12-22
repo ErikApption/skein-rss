@@ -8,12 +8,14 @@ public partial record SourcesModel
     private readonly IRssApi _api;
     private readonly IFeedStore _store;
     private readonly INavigator _navigator;
+    private readonly IDispatcher _dispatcher;
 
-    public SourcesModel(IRssApi api, IFeedStore store, INavigator navigator)
+    public SourcesModel(IRssApi api, IFeedStore store, INavigator navigator, IDispatcher dispatcher)
     {
         _api = api;
         _store = store;
         _navigator = navigator;
+        _dispatcher = dispatcher;
     }
 
     public string Title => "Follow sources";
@@ -36,8 +38,16 @@ public partial record SourcesModel
             return ImmutableList<SearchHit>.Empty;
         }
 
-        await Task.Delay(400, ct);
-        return await _api.SearchAsync(query, ct);
+        try
+        {
+            await Task.Delay(400, ct);
+            return await _api.SearchAsync(query, ct);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException || ex is Grpc.Core.RpcException { StatusCode: Grpc.Core.StatusCode.Cancelled })
+        {
+            // The text changed, so a newer search replaces this one.
+            return ImmutableList<SearchHit>.Empty;
+        }
     }).AsListFeed();
 
     public IListFeed<FollowedSource> Following =>
@@ -106,7 +116,8 @@ public partial record SourcesModel
         }, ct);
     }
 
-    public async ValueTask Back(CancellationToken ct) => await _navigator.NavigateBackAsync(this);
+    public async ValueTask Back(CancellationToken ct) =>
+        await _dispatcher.NavigateOnUi(() => _navigator.NavigateBackAsync(this), ct);
 
     private async ValueTask<bool> FollowAsync(string url, IEnumerable<string> topics, CancellationToken ct)
     {
