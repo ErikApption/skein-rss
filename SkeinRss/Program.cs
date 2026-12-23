@@ -178,6 +178,8 @@ builder.Services.AddSingleton<ISummaryProcessor, SummaryProcessor>();
 builder.Services.AddSingleton<IFeedCategorizer, FeedCategorizer>();
 builder.Services.AddSingleton<IStoryClusterer, StoryClusterer>();
 builder.Services.AddSingleton<IFeedRefreshService, FeedRefreshService>();
+builder.Services.AddScoped<IUpdatesService, UpdatesService>();
+builder.Services.AddScoped<ISubscriptionManager, SubscriptionManager>();
 
 var feeds = config.GetSection(FeedsOptions.SectionName).Get<FeedsOptions>() ?? new FeedsOptions();
 builder.Services
