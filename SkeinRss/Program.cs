@@ -75,6 +75,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISummaryProcessor, SummaryProcessor>();
 builder.Services.AddSingleton<IFeedCategorizer, FeedCategorizer>();
+builder.Services.AddSingleton<ITermExtractor, LuceneTermExtractor>();
 builder.Services.AddSingleton<IStoryClusterer, StoryClusterer>();
 builder.Services.AddSingleton<IFeedRefreshService, FeedRefreshService>();
 builder.Services.AddScoped<IUpdatesService, UpdatesService>();

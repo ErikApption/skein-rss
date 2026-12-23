@@ -7,11 +7,13 @@ public class StoryClustererTests
 {
     private static readonly DateTime T0 = new(2024, 1, 1, 8, 0, 0, DateTimeKind.Utc);
 
+    private static readonly LuceneTermExtractor Terms = new();
+
     private static StoryClusterer Create(Action<StoriesOptions>? configure = null)
     {
         var o = new StoriesOptions { SimilarityThreshold = 0.35 };
         configure?.Invoke(o);
-        return new StoryClusterer(Microsoft.Extensions.Options.Options.Create(o));
+        return new StoryClusterer(Microsoft.Extensions.Options.Options.Create(o), Terms);
     }
 
     private static ClusterItem Item(long id, long feed, string title, string summary, int minutes = 0, long group = 0, bool image = false) =>

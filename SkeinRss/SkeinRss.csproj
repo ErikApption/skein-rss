@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <PackageReference Include="HtmlSanitizer" />
+    <!-- Tokenizing, stop words and stemming for clustering similar stories. -->
+    <PackageReference Include="Lucene.Net.Analysis.Common" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <!-- Raises a vulnerable transitive version (10.0.2). -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />

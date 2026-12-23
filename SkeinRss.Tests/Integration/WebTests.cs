@@ -25,7 +25,7 @@ public partial class WebTests
     /// <summary>Where a redirect leads, as a path on the test server. Fails the test if it leaves the site.</summary>
     private static string Target(HttpResponseMessage response)
     {
-        var target = new Uri(new Uri("http://localhost"), response.Headers.Location);
+        var target = new Uri(new Uri("http://localhost"), response.Headers.Location!);
         target.Host.Should().Be("localhost", "redirects must stay on this site");
         return target.PathAndQuery;
     }

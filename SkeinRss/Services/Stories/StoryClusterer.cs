@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using SkeinRss.Options;
 
@@ -30,10 +28,10 @@ public interface IStoryClusterer
 
 /// <summary>
 /// Groups items that report the same news using TF-IDF vectors (title weighted above summary)
-/// and cosine similarity against the story centroid. Greedy, oldest first, so one loosely related
+/// over the terms from <see cref="ITermExtractor"/> (stop words removed, words stemmed), and cosine similarity against the story centroid. Greedy, oldest first, so one loosely related
 /// item cannot chain unrelated stories together.
 /// </summary>
-public sealed partial class StoryClusterer(IOptions<StoriesOptions> options) : IStoryClusterer
+public sealed class StoryClusterer(IOptions<StoriesOptions> options, ITermExtractor terms) : IStoryClusterer
 {
     private readonly StoriesOptions _options = options.Value;
 
@@ -198,9 +196,9 @@ public sealed partial class StoryClusterer(IOptions<StoriesOptions> options) : I
         foreach (var item in items)
         {
             var tf = new Dictionary<int, double>();
-            AddTokens(tf, vocabulary, Tokenize(item.Title), _options.TitleWeight);
-            var summary = item.SummaryIsHtml ? StripHtml(item.Summary) : item.Summary;
-            AddTokens(tf, vocabulary, Tokenize(summary), 1);
+            var itemTerms = terms.Extract(item.Title, item.Summary, item.SummaryIsHtml);
+            AddTokens(tf, vocabulary, itemTerms.Title, _options.TitleWeight);
+            AddTokens(tf, vocabulary, itemTerms.Summary, 1);
             counts.Add(tf);
             foreach (var term in tf.Keys)
             {
@@ -249,57 +247,4 @@ public sealed partial class StoryClusterer(IOptions<StoriesOptions> options) : I
             tf[id] = tf.GetValueOrDefault(id) + weight;
         }
     }
-
-    internal static IEnumerable<string> Tokenize(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            yield break;
-        }
-
-        var start = -1;
-        for (var i = 0; i <= text.Length; i++)
-        {
-            var isWord = i < text.Length && (char.IsLetterOrDigit(text[i]));
-            if (isWord)
-            {
-                if (start < 0)
-                {
-                    start = i;
-                }
-
-                continue;
-            }
-
-            if (start >= 0)
-            {
-                var token = Normalize(text.AsSpan(start, i - start).ToString().ToLowerInvariant());
-                if (token.Length >= 2 && !StopWords.Contains(token))
-                {
-                    yield return token;
-                }
-
-                start = -1;
-            }
-        }
-    }
-
-    // Minimal plural folding ("rates" -> "rate", "banks" -> "bank").
-    private static string Normalize(string token) =>
-        token.Length > 4 && token.EndsWith('s') && !token.EndsWith("ss") ? token[..^1] : token;
-
-    private static string StripHtml(string html) =>
-        WebUtility.HtmlDecode(HtmlTag().Replace(html, " "));
-
-    [GeneratedRegex("<[^>]*>")]
-    private static partial Regex HtmlTag();
-
-    private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
-    {
-        "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "by", "from", "as",
-        "is", "are", "was", "were", "be", "been", "it", "its", "this", "that", "these", "those", "will", "has",
-        "have", "had", "not", "no", "new", "says", "say", "after", "over", "about", "into", "than", "more",
-        "he", "she", "they", "we", "you", "his", "her", "their", "our", "your", "who", "what", "when", "how",
-        "why", "can", "could", "would", "should", "may", "also", "just", "up", "out", "amp", "nbsp",
-    };
 }
