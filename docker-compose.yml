@@ -1,10 +1,10 @@
 services:
-  api:
+  skein-rss:
     build:
       context: .
-      dockerfile: skein-rss.Api/Dockerfile
+      dockerfile: SkeinRss/Dockerfile
     ports:
-      - "8080:8080"   # REST/JSON, Swagger, gRPC-Web
+      - "8080:8080"   # web app, REST/JSON, Swagger, gRPC-Web
       - "8081:8081"   # native gRPC (h2c)
     environment:
       Swagger__Enabled: "true"
@@ -13,12 +13,6 @@ services:
       Auth__Issuer: "http://localhost:8080/"
       # TLS ends at a reverse proxy in production. Remove this when the API itself serves HTTPS.
       Auth__DisableTransportSecurity: "true"
-      # Origins allowed to call the API from a browser (the hosted WASM app).
-      Cors__AllowedOrigins__0: "http://localhost:8000"
-      # The web app is allowed to sign in from http://localhost:8000 by default. For another address add its
-      # callback to the web client, for example:
-      # Auth__Clients__0__RedirectUris__3: "https://rss.example.com/authentication-callback"
-      # Auth__Clients__0__PostLogoutRedirectUris__3: "https://rss.example.com/authentication-callback"
       Feeds__SummaryHtml: "Strip"        # Strip | Keep
       Stories__CategoryMode: "LeadItem"  # LeadItem | WithinCategory
     volumes:
@@ -28,20 +22,5 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-
-  # Optional: the Uno WASM host. Start with  docker compose --profile web up --build
-  web:
-    profiles: [web]
-    build:
-      context: .
-      dockerfile: skein-rss.Server/Dockerfile
-    ports:
-      - "8000:8080"
-    environment:
-      # The API address the browser app connects to (host and port as the browser sees them).
-      Client__ApiBaseUrl: "http://localhost:8080"
-    depends_on:
-      - api
-
 volumes:
   rssfeed-data:

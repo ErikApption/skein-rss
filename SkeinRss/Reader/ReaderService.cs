@@ -1,0 +1,420 @@
+using System.Globalization;
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using SkeinRss.Services.Feeds;
+using SkeinRss.Services.Search;
+
+namespace SkeinRss.Reader;
+
+/// <summary>
+/// What the web UI reads and changes. Turns the server's updates into sidebar entries and story tiles,
+/// applies the read state kept in the browser, and wraps following and searching.
+/// One instance lives as long as the user's circuit.
+/// </summary>
+public interface IReaderService
+{
+    /// <summary>Raised after following, unfollowing or recategorizing, so the sidebar can reload.</summary>
+    event Action? SourcesChanged;
+
+    Task<IReadOnlyList<SidebarItem>> GetSidebarAsync(CancellationToken ct);
+    Task<IReadOnlyList<StoryTile>> GetTilesAsync(Selection selection, string query, CancellationToken ct);
+
+    /// <summary>Failed feeds from the last load, as a short message.</summary>
+    Task<string> GetNoticeAsync(CancellationToken ct);
+
+    /// <summary>Drops the cached updates so the next read asks the server again.</summary>
+    void Invalidate();
+
+    Task MarkReadAsync(StoryTile tile);
+    Task<bool> ToggleReadLaterAsync(StoryTile tile);
+    Task MarkAllReadAsync(Selection selection, string query, CancellationToken ct);
+
+    Task<IReadOnlyList<SearchHit>> SearchAsync(string query, CancellationToken ct);
+    Task<IReadOnlyList<FollowedSource>> ListFollowingAsync(CancellationToken ct);
+    Task<FollowedSource> FollowAsync(string url, IEnumerable<string> topics, CancellationToken ct);
+    Task UnfollowAsync(long subscriptionId, CancellationToken ct);
+    Task<FollowedSource> SetCategoryAsync(long subscriptionId, string categoryName, CancellationToken ct);
+}
+
+public sealed partial class ReaderService(
+    IServiceScopeFactory scopes,
+    CurrentUser user,
+    ReaderStateStorage storage,
+    TimeProvider time) : IReaderService
+{
+    private const int TodayDays = 1;
+    private const int ArchiveDays = 7;
+    private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(5);
+    private static readonly CultureInfo DateCulture = CultureInfo.GetCultureInfo("en-US");
+
+    private readonly object _gate = new();
+    private readonly Dictionary<int, (Task<ReaderUpdates> Task, DateTimeOffset Started)> _cache = [];
+
+    public event Action? SourcesChanged;
+
+    private ReaderState State => storage.State;
+
+    // ---- Reading ---------------------------------------------------------------------------
+
+    public async Task<IReadOnlyList<SidebarItem>> GetSidebarAsync(CancellationToken ct)
+    {
+        var updates = await GetAsync(TodayDays, ct);
+        var items = new List<SidebarItem> { new(SelectionKind.All, 0, "All", null, IsCategory: false) };
+        var categories = updates.Feeds
+            .GroupBy(f => (f.CategoryId, f.CategoryName))
+            .OrderBy(g => g.Key.CategoryName, StringComparer.CurrentCultureIgnoreCase);
+        foreach (var category in categories)
+        {
+            items.Add(new SidebarItem(SelectionKind.Category, category.Key.CategoryId, category.Key.CategoryName, null, IsCategory: true));
+            foreach (var feed in category.OrderBy(f => f.Title, StringComparer.CurrentCultureIgnoreCase))
+            {
+                items.Add(new SidebarItem(SelectionKind.Feed, feed.SubscriptionId, feed.Title, feed.IconUrl, IsCategory: false));
+            }
+        }
+
+        return items;
+    }
+
+    public async Task<IReadOnlyList<StoryTile>> GetTilesAsync(Selection selection, string query, CancellationToken ct)
+    {
+        await storage.EnsureLoadedAsync();
+
+        IEnumerable<StoryData> stories;
+        var byDate = true;
+        switch (selection.Kind)
+        {
+            case SelectionKind.ReadLater:
+                stories = State.ReadLater.Select(FromSaved);
+                byDate = false;
+                break;
+            case SelectionKind.Recent:
+                stories = State.Recent.Select(FromSaved);
+                byDate = false;
+                break;
+            default:
+                var updates = await GetAsync(selection.Kind == SelectionKind.Today ? TodayDays : ArchiveDays, ct);
+                stories = selection.Kind switch
+                {
+                    SelectionKind.Category => updates.Stories.Where(s => s.CategoryId == selection.Id),
+                    SelectionKind.Feed => updates.Stories.Where(s =>
+                        s.Lead.SubscriptionId == selection.Id || s.Alternates.Any(a => a.SubscriptionId == selection.Id)),
+                    _ => updates.Stories,
+                };
+                break;
+        }
+
+        return ToTiles(Filter(stories, query), byDate);
+    }
+
+    public async Task<string> GetNoticeAsync(CancellationToken ct)
+    {
+        var updates = await GetAsync(TodayDays, ct);
+        return updates.Errors.Count switch
+        {
+            0 => "",
+            1 => updates.Errors[0],
+            _ => $"{updates.Errors.Count} feeds could not be refreshed. Latest cached items are shown.",
+        };
+    }
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            _cache.Clear();
+        }
+    }
+
+    public async Task MarkReadAsync(StoryTile tile)
+    {
+        await storage.EnsureLoadedAsync();
+        State.MarkRead(ToSaved(tile));
+        await storage.SaveAsync();
+    }
+
+    public async Task<bool> ToggleReadLaterAsync(StoryTile tile)
+    {
+        await storage.EnsureLoadedAsync();
+        var saved = State.ToggleReadLater(ToSaved(tile));
+        await storage.SaveAsync();
+        return saved;
+    }
+
+    public async Task MarkAllReadAsync(Selection selection, string query, CancellationToken ct)
+    {
+        var tiles = await GetTilesAsync(selection, query, ct);
+        State.MarkRead(tiles.Select(t => t.Id));
+        await storage.SaveAsync();
+    }
+
+    // ---- Following -------------------------------------------------------------------------
+
+    public async Task<IReadOnlyList<SearchHit>> SearchAsync(string query, CancellationToken ct)
+    {
+        query = query.Trim();
+        if (query.Length == 0 || query.Length > 200)
+        {
+            return [];
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        var provider = scope.ServiceProvider.GetRequiredService<IFeedSearchProvider>();
+        try
+        {
+            var hits = await provider.SearchAsync(query, 20, ct);
+            return hits.Select(h => new SearchHit(
+                h.FeedUrl,
+                h.Title,
+                h.Description,
+                h.Website,
+                NullIfEmpty(h.IconUrl),
+                h.Topics,
+                h.Subscribers)).ToList();
+        }
+        catch (FeedSearchException ex)
+        {
+            throw new ReaderException(ex.Message, ex);
+        }
+    }
+
+    public async Task<IReadOnlyList<FollowedSource>> ListFollowingAsync(CancellationToken ct)
+    {
+        var userId = await user.RequireIdAsync();
+        await using var scope = scopes.CreateAsyncScope();
+        var list = await scope.ServiceProvider.GetRequiredService<ISubscriptionManager>().ListAsync(userId, ct);
+        return list.Select(ToSource).ToList();
+    }
+
+    public async Task<FollowedSource> FollowAsync(string url, IEnumerable<string> topics, CancellationToken ct)
+    {
+        var added = await ManageAsync((userId, m, token) => m.AddAsync(userId, url, topics, null, token), ct);
+        Changed();
+        return ToSource(added);
+    }
+
+    public async Task UnfollowAsync(long subscriptionId, CancellationToken ct)
+    {
+        await ManageAsync(async (userId, m, token) =>
+        {
+            await m.RemoveAsync(userId, subscriptionId, token);
+            return true;
+        }, ct);
+        Changed();
+    }
+
+    public async Task<FollowedSource> SetCategoryAsync(long subscriptionId, string categoryName, CancellationToken ct)
+    {
+        var moved = await ManageAsync((userId, m, token) => m.SetCategoryAsync(userId, subscriptionId, categoryName, token), ct);
+        Changed();
+        return ToSource(moved);
+    }
+
+    private async Task<T> ManageAsync<T>(Func<string, ISubscriptionManager, CancellationToken, Task<T>> action, CancellationToken ct)
+    {
+        var userId = await user.RequireIdAsync();
+        await using var scope = scopes.CreateAsyncScope();
+        try
+        {
+            return await action(userId, scope.ServiceProvider.GetRequiredService<ISubscriptionManager>(), ct);
+        }
+        catch (SubscriptionException ex)
+        {
+            throw new ReaderException(ex.Message, ex);
+        }
+    }
+
+    private void Changed()
+    {
+        Invalidate();
+        SourcesChanged?.Invoke();
+    }
+
+    // ---- Updates ---------------------------------------------------------------------------
+
+    private Task<ReaderUpdates> GetAsync(int days, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            var now = time.GetUtcNow();
+            if (_cache.TryGetValue(days, out var entry) && now - entry.Started > CacheLifetime)
+            {
+                _cache.Remove(days);
+                entry = default;
+            }
+
+            if (entry.Task is null)
+            {
+                // The shared task must not be cancelled by one caller.
+                var task = LoadAsync(days);
+                _cache[days] = (task, now);
+
+                // Failures are not cached, so the next read asks the server again.
+                _ = task.ContinueWith(
+                    t =>
+                    {
+                        lock (_gate)
+                        {
+                            if (_cache.TryGetValue(days, out var current) && ReferenceEquals(current.Task, t))
+                            {
+                                _cache.Remove(days);
+                            }
+                        }
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.NotOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+                entry = (task, now);
+            }
+
+            return entry.Task.WaitAsync(ct);
+        }
+    }
+
+    private async Task<ReaderUpdates> LoadAsync(int days)
+    {
+        var userId = await user.RequireIdAsync();
+        await using var scope = scopes.CreateAsyncScope();
+        var updates = await scope.ServiceProvider.GetRequiredService<IUpdatesService>().GetAsync(userId, days, CancellationToken.None);
+        return ToResult(updates);
+    }
+
+    private ReaderUpdates ToResult(Updates updates)
+    {
+        var now = time.GetUtcNow();
+        var sources = updates.Feeds.Select(f => new FeedSource(
+            f.SubscriptionId,
+            f.Title,
+            f.FeedUrl,
+            NullIfEmpty(f.IconUrl),
+            f.CategoryId,
+            f.CategoryName)).ToList();
+        var byId = updates.Feeds.ToDictionary(f => f.SubscriptionId);
+
+        ArticleItem Item(UpdatesItem i)
+        {
+            var feed = byId.GetValueOrDefault(i.SubscriptionId);
+            var published = new DateTimeOffset(DateTime.SpecifyKind(i.PublishedUtc, DateTimeKind.Utc));
+            return new ArticleItem(
+                i.ItemId,
+                i.SubscriptionId,
+                i.Title,
+                i.SummaryIsHtml ? StripHtml(i.Summary) : i.Summary,
+                feed?.Title ?? "",
+                NullIfEmpty(feed?.IconUrl),
+                AbsoluteHttp(i.Link),
+                AbsoluteHttp(i.ImageUrl),
+                published,
+                AgeFormatter.FormatAge(now - published));
+        }
+
+        var stories = updates.Categories
+            .SelectMany(c => c.Stories.Select(s => new StoryData(
+                s.StoryId,
+                c.CategoryId,
+                Item(s.Lead),
+                s.Alternates.Select(Item).ToList(),
+                new DateTimeOffset(DateTime.SpecifyKind(s.PublishedUtc, DateTimeKind.Utc)))))
+            .OrderByDescending(s => s.Published)
+            .ToList();
+
+        var errors = updates.Errors
+            .Select(e => $"{(byId.TryGetValue(e.SubscriptionId, out var f) ? f.Title : e.FeedUrl)}: {e.Message}")
+            .ToList();
+
+        return new ReaderUpdates(sources, stories, errors, now);
+    }
+
+    // ---- Tiles -----------------------------------------------------------------------------
+
+    private static IEnumerable<StoryData> Filter(IEnumerable<StoryData> stories, string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return stories;
+        }
+
+        var q = query.Trim();
+
+        bool Matches(ArticleItem a) =>
+            a.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+            || a.Summary.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+            || a.Source.Contains(q, StringComparison.CurrentCultureIgnoreCase);
+
+        return stories.Where(s => Matches(s.Lead) || s.Alternates.Any(Matches));
+    }
+
+    /// <summary>Saved lists keep the order the user made them in. Everything else is newest first with day headers.</summary>
+    private IReadOnlyList<StoryTile> ToTiles(IEnumerable<StoryData> stories, bool byDate)
+    {
+        var now = time.GetUtcNow();
+        var zone = storage.TimeZone;
+        var tiles = new List<StoryTile>();
+        DateOnly? previousDay = null;
+
+        foreach (var story in byDate ? stories.OrderByDescending(s => s.Published) : stories)
+        {
+            var lead = story.Lead;
+            var local = TimeZoneInfo.ConvertTime(lead.Published, zone);
+            var day = DateOnly.FromDateTime(local.DateTime);
+
+            tiles.Add(new StoryTile(
+                lead.Id,
+                lead.Title,
+                lead.Summary,
+                lead.Source,
+                lead.SourceIcon,
+                lead.Link,
+                lead.ImageUrl,
+                lead.Published,
+                AgeFormatter.FormatAge(now - lead.Published),
+                local.ToString("MMM d, yyyy", DateCulture),
+                byDate && previousDay != day,
+                State.IsRead(lead.Id),
+                State.IsReadLater(lead.Id),
+                story.Alternates.Select(a => a with { Age = AgeFormatter.FormatAge(now - a.Published) }).ToList()));
+            previousDay = day;
+        }
+
+        return tiles;
+    }
+
+    private static StoryData FromSaved(SavedArticle a)
+    {
+        var item = new ArticleItem(
+            a.Id,
+            0,
+            a.Title,
+            a.Summary,
+            a.Source,
+            a.SourceIcon,
+            AbsoluteHttp(a.Link),
+            AbsoluteHttp(a.ImageUrl),
+            a.Published,
+            "");
+        return new StoryData(a.Id, 0, item, [], a.Published);
+    }
+
+    private static SavedArticle ToSaved(StoryTile t) =>
+        new(t.Id, t.Title, t.Summary, t.Source, t.SourceIcon, t.Link?.AbsoluteUri ?? "", t.ImageUrl?.AbsoluteUri, t.Published);
+
+    private static FollowedSource ToSource(SubscriptionInfo s) =>
+        new(s.SubscriptionId, s.Title, s.FeedUrl, s.CategoryName, s.CategoryIsAuto, NullIfEmpty(s.IconUrl));
+
+    // ---- Helpers ---------------------------------------------------------------------------
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    /// <summary>Only http(s) links and images are shown. A feed could otherwise inject javascript: or data: URLs.</summary>
+    internal static Uri? AbsoluteHttp(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : null;
+
+    internal static string StripHtml(string html) =>
+        Whitespace().Replace(WebUtility.HtmlDecode(HtmlTag().Replace(html, " ")), " ").Trim();
+
+    [GeneratedRegex("<[^>]*>")]
+    private static partial Regex HtmlTag();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+}

@@ -1,0 +1,331 @@
+@page "/"
+@page "/all"
+@page "/category/{Id:long}"
+@page "/feed/{Id:long}"
+@page "/read-later"
+@page "/recent"
+@attribute [Authorize]
+@implements IDisposable
+@inject IReaderService Reader
+@inject NavigationManager Nav
+
+<PageTitle>@selection.Title - Skein RSS</PageTitle>
+
+<div class="page">
+    <div class="page-header">
+        <h1>@selection.Title</h1>
+        <div class="search">
+            <Input Type="search" Placeholder="Search stories" Value="@query" ValueChanged="OnQueryChanged"
+                   aria-label="Search stories" />
+        </div>
+        <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" aria-label="Mark all as read" title="Mark all as read"
+                OnClick="MarkAllReadAsync">
+            <Icon Name="check-check" />
+        </Button>
+        <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" aria-label="Refresh" title="Refresh"
+                OnClick="RefreshAsync">
+            <Icon Name="refresh" />
+        </Button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(notice))
+    {
+        <p class="notice">@notice</p>
+    }
+
+    @if (error is not null)
+    {
+        <Alert Variant="AlertVariant.Destructive">
+            <AlertTitle>The stories could not be loaded</AlertTitle>
+            <AlertDescription>
+                @error
+                <div style="margin-top:.75rem">
+                    <Button Size="ButtonSize.Sm" OnClick="RefreshAsync">Try again</Button>
+                </div>
+            </AlertDescription>
+        </Alert>
+    }
+    else if (tiles is null)
+    {
+        @for (var i = 0; i < 5; i++)
+        {
+            <div class="skeleton-row">
+                <Skeleton Class="h-16 w-full" />
+                <div style="display:grid;gap:.5rem">
+                    <Skeleton Class="h-5 w-full" />
+                    <Skeleton Class="h-4 w-full" />
+                    <Skeleton Class="h-4 w-full" />
+                </div>
+            </div>
+        }
+    }
+    else if (tiles.Count == 0)
+    {
+        <p class="empty">@EmptyText</p>
+    }
+    else
+    {
+        @foreach (var tile in tiles.Take(visible))
+        {
+            @if (tile.ShowDateHeader)
+            {
+                <h2 class="date-header">@tile.DateHeader</h2>
+            }
+
+            <article class="tile @(tile.IsRead ? "read" : "")">
+                <div class="tile-thumb">
+                    @if (tile.ImageUrl is not null)
+                    {
+                        <img src="@tile.ImageUrl" alt="" loading="lazy" referrerpolicy="no-referrer"
+                             onerror="this.style.display='none'" />
+                    }
+                </div>
+
+                <div class="tile-body">
+                    <h3 class="tile-title">
+                        @if (tile.Link is not null)
+                        {
+                            <a href="@tile.Link" target="_blank" rel="noopener noreferrer" @onclick="() => OpenAsync(tile)">@tile.Title</a>
+                        }
+                        else
+                        {
+                            @tile.Title
+                        }
+                    </h3>
+
+                    <div class="tile-source">
+                        <SourceIcon Src="@tile.SourceIcon" Size="16" />
+                        <span>@tile.Source / @tile.Age</span>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(tile.Summary))
+                    {
+                        <p class="tile-summary">@tile.Summary</p>
+                    }
+
+                    @if (tile.HasAlternates)
+                    {
+                        <details class="alternates">
+                            <summary>@tile.MoreSources</summary>
+                            <ul>
+                                @foreach (var alt in tile.Alternates)
+                                {
+                                    <li>
+                                        @if (alt.Link is not null)
+                                        {
+                                            <a href="@alt.Link" target="_blank" rel="noopener noreferrer">
+                                                <span class="alt-source">@alt.Source / @alt.Age</span>
+                                                <span class="alt-title">@alt.Title</span>
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="alt-source">@alt.Source / @alt.Age</span>
+                                            <span class="alt-title">@alt.Title</span>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        </details>
+                    }
+
+                    <div class="tile-actions">
+                        <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" OnClick="() => ToggleReadLaterAsync(tile)">
+                            <Icon Name="bookmark" />@(tile.IsReadLater ? "Saved" : "Save for later")
+                        </Button>
+                    </div>
+                </div>
+            </article>
+        }
+
+        @if (tiles.Count > visible)
+        {
+            <div class="more">
+                <Button Variant="ButtonVariant.Outline" OnClick="ShowMore">Show more</Button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private const int PageSize = 50;
+
+    // Bound by the route templates. The page reads the id from the URL itself, because one instance serves all routes.
+    [Parameter] public long Id { get; set; }
+
+    private Selection selection = Selection.Today;
+    private string query = "";
+    private string notice = "";
+    private string? error;
+    private List<StoryTile>? tiles;
+    private int visible = PageSize;
+    private string? loadedKey;
+    private CancellationTokenSource? cts;
+
+    private string EmptyText => !string.IsNullOrWhiteSpace(query)
+        ? "No stories match your search."
+        : selection.Kind switch
+        {
+            SelectionKind.ReadLater => "Nothing saved yet. Use \"Save for later\" on a story.",
+            SelectionKind.Recent => "Stories you open show up here.",
+            _ => "Nothing here yet. Follow some sources to fill this page.",
+        };
+
+    protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+
+    protected override async Task OnInitializedAsync() => await ReloadForRouteAsync();
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await ReloadForRouteAsync();
+            StateHasChanged();
+        });
+
+    private string CurrentPath => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+
+    private static bool IsStoriesPath(string path) =>
+        path is "" or "all" or "read-later" or "recent"
+        || path.StartsWith("category/", StringComparison.Ordinal)
+        || path.StartsWith("feed/", StringComparison.Ordinal);
+
+    private async Task ReloadForRouteAsync()
+    {
+        // The same component instance serves every route, and it hears about navigation to other pages too.
+        var path = CurrentPath;
+        if (!IsStoriesPath(path) || path == loadedKey)
+        {
+            return;
+        }
+
+        loadedKey = path;
+        query = "";
+        visible = PageSize;
+        tiles = null;
+        error = null;
+        selection = await ResolveSelectionAsync(path);
+        await LoadAsync();
+    }
+    private async Task<Selection> ResolveSelectionAsync(string path)
+    {
+        var id = path.Split('/') is [_, var last] && long.TryParse(last, out var parsed) ? parsed : 0;
+        var kind = path.Split('/')[0] switch
+        {
+            "all" => SelectionKind.All,
+            "category" => SelectionKind.Category,
+            "feed" => SelectionKind.Feed,
+            "read-later" => SelectionKind.ReadLater,
+            "recent" => SelectionKind.Recent,
+            _ => SelectionKind.Today,
+        };
+
+        var title = kind switch
+        {
+            SelectionKind.All => "All",
+            SelectionKind.ReadLater => "Read later",
+            SelectionKind.Recent => "Recently read",
+            _ => "Today",
+        };
+
+        if (kind is SelectionKind.Category or SelectionKind.Feed)
+        {
+            try
+            {
+                var item = (await Reader.GetSidebarAsync(CancellationToken.None))
+                    .FirstOrDefault(i => i.Kind == kind && i.Id == id);
+                title = item?.Title ?? (kind == SelectionKind.Category ? "Category" : "Feed");
+            }
+            catch (ReaderException)
+            {
+                title = kind == SelectionKind.Category ? "Category" : "Feed";
+            }
+        }
+
+        return kind == SelectionKind.Today ? Selection.Today : new Selection(kind, kind is SelectionKind.Category or SelectionKind.Feed ? id : 0, title);
+    }
+
+    private async Task LoadAsync()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        try
+        {
+            var result = await Reader.GetTilesAsync(selection, query, token);
+            var message = await Reader.GetNoticeAsync(token);
+            tiles = [.. result];
+            notice = message;
+            error = null;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (ReaderException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            error = "The server could not be reached. Try again in a moment.";
+        }
+    }
+
+    private async Task OnQueryChanged(string? value)
+    {
+        query = value ?? "";
+        visible = PageSize;
+        await LoadAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        Reader.Invalidate();
+        tiles = null;
+        error = null;
+        await LoadAsync();
+    }
+
+    private async Task MarkAllReadAsync()
+    {
+        await Reader.MarkAllReadAsync(selection, query, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task OpenAsync(StoryTile tile)
+    {
+        await Reader.MarkReadAsync(tile);
+        Replace(tile, tile with { IsRead = true });
+    }
+
+    private async Task ToggleReadLaterAsync(StoryTile tile)
+    {
+        var saved = await Reader.ToggleReadLaterAsync(tile);
+        if (selection.Kind == SelectionKind.ReadLater && !saved)
+        {
+            tiles?.Remove(tile);
+            return;
+        }
+
+        Replace(tile, tile with { IsReadLater = saved });
+    }
+
+    private void Replace(StoryTile old, StoryTile updated)
+    {
+        var index = tiles?.IndexOf(old) ?? -1;
+        if (index >= 0)
+        {
+            tiles![index] = updated;
+        }
+    }
+
+    private void ShowMore() => visible += PageSize;
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+}

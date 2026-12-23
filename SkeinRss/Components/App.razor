@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <title>Skein RSS</title>
+    <script src="theme.js"></script>
+    <link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="_content/ShadCn.Blazor.Theme.Default/theme.css" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <HeadOutlet @rendermode="InteractiveServerNoPrerender" />
+</head>
+<body>
+    <Routes @rendermode="InteractiveServerNoPrerender" />
+
+    <div id="blazor-error-ui" data-nosnippet>
+        Something went wrong.
+        <a href="" class="reload">Reload</a>
+        <span class="dismiss">✕</span>
+    </div>
+
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>
+
+@code {
+    // Prerendering is off: read state lives in the browser's localStorage, which a prerender cannot reach.
+    private static readonly InteractiveServerRenderMode InteractiveServerNoPrerender = new(prerender: false);
+}

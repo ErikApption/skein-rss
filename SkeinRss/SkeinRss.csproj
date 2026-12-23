@@ -9,6 +9,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SkeinRss.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Server-side gRPC code is generated into obj/ at build time. Nothing generated is committed. -->
     <Protobuf Include="Protos\rssfeed.proto" GrpcServices="Server" ProtoRoot="Protos" AdditionalImportDirs="Protos" />
   </ItemGroup>
@@ -32,6 +35,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="OpenIddict.AspNetCore" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
+    <PackageReference Include="ShadCn.Blazor.Components" />
     <PackageReference Include="Swashbuckle.AspNetCore" />
     <PackageReference Include="System.ServiceModel.Syndication" />
   </ItemGroup>

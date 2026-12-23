@@ -1,0 +1,17 @@
+@if (!string.IsNullOrEmpty(Src))
+{
+    @* A broken image is hidden by the browser's error event, which leaves the grey tile behind it. *@
+    <img class="source-icon" style="--s:@(Size)px" src="@Src" alt="" loading="lazy" referrerpolicy="no-referrer"
+         onerror="this.style.visibility='hidden'" />
+}
+else
+{
+    <span class="source-icon placeholder" style="--s:@(Size)px"><Icon Name="rss" /></span>
+}
+
+@code {
+    [Parameter] public string? Src { get; set; }
+
+    /// <summary>Width and height in pixels.</summary>
+    [Parameter] public int Size { get; set; } = 20;
+}

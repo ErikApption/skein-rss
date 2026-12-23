@@ -1,7 +1,7 @@
 # Skein RSS backend API
 
-Project: `skein-rss.Api` (`SkeinRss.Api`, net11.0, ASP.NET Core). Tests: `skein-rss.Api.Tests`.
-The Uno WASM host (`skein-rss.Server`) and its Weather sample are unchanged.
+Project: `SkeinRss` (net11.0, ASP.NET Core). Tests: `SkeinRss.Tests`. The same project serves the Blazor web UI, which calls the services below directly and does not use gRPC.
+The Uno apps, the WASM host and the Weather sample were removed.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ The Uno WASM host (`skein-rss.Server`) and its Weather sample are unchanged.
 | Storage | SQLite through EF Core. |
 | Deployment | Docker Compose with a volume for `/data`. |
 
-Out of scope: Uno client integration and removal of the Weather sample.
+Out of scope: native apps.
 
 ## Payload size estimate
 
@@ -104,7 +104,7 @@ The thresholds are defaults to tune later. Lower `SimilarityThreshold` groups lo
 | `Auth:MinPasswordLength` | 8 | |
 | `Auth:KeysPath` | `keys` | Folder for the token signing certificate, created on first start. Docker uses `/data/oidc-keys`. Without a persisted key, a restart would sign everyone out. |
 | `Auth:KeyPassword` | unset | Optional password for the signing certificate file. |
-| `Auth:Clients` | see `appsettings.json` | Registered public (PKCE) clients with their redirect URIs. `skein-rss-wasm` and `skein-rss-desktop` are the apps, `skein-rss-swagger` is the Swagger UI. |
+| `Auth:Clients` | see `appsettings.json` | Registered public (PKCE) clients with their redirect URIs. `skein-rss-swagger` is the Swagger UI. `skein-rss-wasm` and `skein-rss-desktop` were for the removed Uno apps and can be dropped. The web UI signs in with the Identity cookie and needs no client. |
 | `DataProtection:KeysPath` | unset | Persists the keys that protect the sign-in cookie. Set it in Docker (`/data/keys`). |
 | `Cors:AllowedOrigins` | empty | Browser origins allowed to call the API. |
 | `Swagger:Enabled` | `false` | Swagger outside Development. |
@@ -141,13 +141,13 @@ Environment variables use `__` for nesting, for example `Feeds__SummaryHtml=Keep
 
 ## Code generation
 
-`Grpc.Tools` generates the server message and service base classes into `obj/` during `dotnet build`. Nothing generated is committed. `Protos/google/api/*.proto` are copies of the annotation files from the JsonTranscoding package and are used as imports only. The test project generates client stubs from the same proto for testing. The Windows and WASM clients can do the same later.
+`Grpc.Tools` generates the server message and service base classes into `obj/` during `dotnet build`. Nothing generated is committed. `Protos/google/api/*.proto` are copies of the annotation files from the JsonTranscoding package and are used as imports only. The test project generates client stubs from the same proto for testing.
 
 ## Running
 
 ```
-dotnet run --project skein-rss.Api          # https://localhost:7180/swagger
-dotnet test skein-rss.Api.Tests
+dotnet run --project SkeinRss          # https://localhost:7180 (Swagger at /swagger)
+dotnet test SkeinRss.Tests
 docker compose up --build                       # REST/gRPC-Web on 8080, native gRPC (h2c) on 8081
 ```
 
@@ -157,15 +157,14 @@ Both images are built and published to GitHub Container Registry by GitHub Actio
 
 | Image | Dockerfile | Workflow |
 |---|---|---|
-| `ghcr.io/<owner>/skein-rss-api` | `skein-rss.Api/Dockerfile` | `.github/workflows/publish-api.yml` (runs the API tests first) |
-| `ghcr.io/<owner>/skein-rss-web` | `skein-rss.Server/Dockerfile` | `.github/workflows/publish-web.yml` |
+| `ghcr.io/<owner>/skein-rss-api` | `SkeinRss/Dockerfile` | `.github/workflows/publish-api.yml` (runs the tests first). It contains the web UI and the API. |
 
 Pushes to `main` publish `latest` and a `sha-` tag. Tags like `v1.2.3` publish `1.2.3` and `1.2`. Pull requests build the image without pushing. A ready-to-edit deployment is in [docker-compose.sample.yml](docker-compose.sample.yml).
 
 Add a migration after a model change:
 
 ```
-dotnet ef migrations add <Name> --project skein-rss.Api --output-dir Data/Migrations
+dotnet ef migrations add <Name> --project SkeinRss --output-dir Data/Migrations
 ```
 
 Try it with Swagger: open `/swagger`, choose Authorize, sign in on the API's login page, then call any endpoint. Swagger uses the `skein-rss-swagger` client with PKCE.
@@ -184,6 +183,4 @@ Try it with Swagger: open `/swagger`, choose Authorize, sign in on the API's log
 | 8a | Story clustering | Done |
 | 8 | Cached bulk call | Done |
 | 9 | Docker, configuration, docs | Files written. Not run: Docker is not installed on the development machine. |
-| 10 | Sample compose and image publishing workflows | Files written. Not run (needs Docker and GitHub). The WASM publish was verified outside Docker with `dotnet publish`. |
 | 11 | OpenID Connect provider | Done. The authorization code flow with PKCE, refresh and the login pages are covered by integration tests. |
-| 12 | App integration and UI | Done for the code that can be tested here. See [client-app.md](client-app.md). |

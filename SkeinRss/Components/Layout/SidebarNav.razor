@@ -1,0 +1,112 @@
+@implements IDisposable
+@inject IReaderService Reader
+@inject CurrentUser User
+@inject IJSRuntime JS
+
+<div class="brand">
+    <span class="logo"><Icon Name="rss" /></span>
+    <span>Skein RSS</span>
+</div>
+
+<nav class="nav">
+    <NavLink class="nav-item" href="" Match="NavLinkMatch.All" ActiveClass="active"><Icon Name="calendar" /><span>Today</span></NavLink>
+    <NavLink class="nav-item" href="sources" ActiveClass="active"><Icon Name="plus" /><span>Follow sources</span></NavLink>
+
+    <div class="nav-gap"></div>
+
+    <NavLink class="nav-item" href="read-later" ActiveClass="active"><Icon Name="bookmark" /><span>Read later</span></NavLink>
+    <NavLink class="nav-item" href="recent" ActiveClass="active"><Icon Name="clock" /><span>Recently read</span></NavLink>
+
+    <div class="nav-label">Feeds</div>
+
+    @if (items is null)
+    {
+        <div style="display:grid;gap:.5rem;padding:.25rem .65rem">
+            <Skeleton Class="h-5 w-full" />
+            <Skeleton Class="h-5 w-full" />
+            <Skeleton Class="h-5 w-full" />
+        </div>
+    }
+    else
+    {
+        foreach (var item in items)
+        {
+            if (item.IsCategory)
+            {
+                <NavLink class="nav-item category" href="@item.Href" ActiveClass="active"><span>@item.Title</span></NavLink>
+            }
+            else if (item.Kind == SelectionKind.All)
+            {
+                <NavLink class="nav-item" href="@item.Href" ActiveClass="active"><Icon Name="list" /><span>@item.Title</span></NavLink>
+            }
+            else
+            {
+                <NavLink class="nav-item feed" href="@item.Href" ActiveClass="active"><SourceIcon Src="@item.IconUrl" Size="16" /><span>@item.Title</span></NavLink>
+            }
+        }
+    }
+</nav>
+
+<div class="sidebar-footer">
+    <span class="who" title="@email">@email</span>
+    <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" Class="theme-toggle" aria-label="Toggle dark mode"
+            OnClick="ToggleThemeAsync">
+        <Icon Name="sun" Class="icon-sun" /><Icon Name="moon" Class="icon-moon" />
+    </Button>
+    <a href="account/logout" aria-label="Sign out" title="Sign out"
+       class="@ButtonVariants.GetClasses(ButtonVariant.Ghost, ButtonSize.Icon)"><Icon Name="log-out" /></a>
+</div>
+
+@code {
+    private IReadOnlyList<SidebarItem>? items;
+    private string? email;
+    private CancellationTokenSource? cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Reader.SourcesChanged += OnSourcesChanged;
+        email = await User.GetEmailAsync();
+        await LoadAsync();
+    }
+
+    private void OnSourcesChanged() => _ = InvokeAsync(LoadAsync);
+
+    private async Task LoadAsync()
+    {
+        cts?.Cancel();
+        cts = new CancellationTokenSource();
+        try
+        {
+            items = await Reader.GetSidebarAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (ReaderException)
+        {
+            items = [];
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("skein.toggleTheme");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone, so there is no page left to change.
+        }
+    }
+
+    public void Dispose()
+    {
+        Reader.SourcesChanged -= OnSourcesChanged;
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+}

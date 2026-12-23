@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using ShadCn.Blazor.Components.Button;
 using SkeinRss.Data;
 
 namespace SkeinRss.Auth;
@@ -74,6 +75,31 @@ public static class AccountPages
             await signIn.SignInAsync(user, isPersistent: true);
             return Results.Redirect(IsLocal(returnUrl) ? returnUrl : "/");
         });
+
+        // A link in the web UI. Browsers label the request origin (Sec-Fetch-Site), which a web page cannot forge.
+        // Same-origin and typed-in requests sign out right away. Anything else has to confirm with a form.
+        group.MapGet("/logout", async (HttpContext http, IAntiforgery antiforgery, SignInManager<AppUser> signIn) =>
+        {
+            var site = http.Request.Headers["Sec-Fetch-Site"].ToString();
+            if (site is "same-origin" or "none")
+            {
+                await signIn.SignOutAsync();
+                return Results.Redirect("/account/login");
+            }
+
+            return Page(http, antiforgery, "Sign out", LogoutForm());
+        });
+
+        group.MapPost("/logout", async (HttpContext http, IAntiforgery antiforgery, SignInManager<AppUser> signIn) =>
+        {
+            if (!await IsValidAsync(antiforgery, http))
+            {
+                return Results.BadRequest("The form has expired. Go back and try again.");
+            }
+
+            await signIn.SignOutAsync();
+            return Results.Redirect("/account/login");
+        });
     }
 
     private static async Task<bool> IsValidAsync(IAntiforgery antiforgery, HttpContext http)
@@ -117,15 +143,30 @@ public static class AccountPages
             <form method="post" action="{action}">
               <!--TOKEN-->
               <input type="hidden" name="returnUrl" value="{enc.Encode(returnUrl ?? "/")}">
-              <label>Email<input type="email" name="email" value="{enc.Encode(email)}" autocomplete="username" required autofocus></label>
-              <label>Password<input type="password" name="password" autocomplete="{passwordAutocomplete}" required></label>
-              <button type="submit">{button}</button>
+              <label>Email<input class="{InputClasses}" type="email" name="email" value="{enc.Encode(email)}" autocomplete="username" required autofocus></label>
+              <label>Password<input class="{InputClasses}" type="password" name="password" autocomplete="{passwordAutocomplete}" required></label>
+              <button class="{SubmitClasses}" type="submit">{button}</button>
             </form>
             """);
         return sb.ToString();
     }
 
     private static readonly System.Text.Encodings.Web.HtmlEncoder HtmlEncoder = System.Text.Encodings.Web.HtmlEncoder.Default;
+
+    // The same classes the ShadCn Input and Button components use, so these pages match the web UI.
+    private const string InputClasses =
+        "flex h-10 w-full rounded-md bg-background px-3 py-1.5 text-sm outline-1 -outline-offset-1 outline-input " +
+        "placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+
+    private static readonly string SubmitClasses = ButtonVariants.GetClasses(ButtonVariant.Default, ButtonSize.Default, "w-full");
+
+    private static string LogoutForm() =>
+        $"""
+        <form method="post" action="/account/logout">
+          <!--TOKEN-->
+          <button class="{SubmitClasses}" type="submit">Sign out</button>
+        </form>
+        """;
 
     private static IResult Page(HttpContext http, IAntiforgery antiforgery, string title, string body, int status = 200)
     {
@@ -138,23 +179,17 @@ public static class AccountPages
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
               <title>{{title}} - Skein RSS</title>
-              <style>
-                body { font-family: system-ui, sans-serif; background: #f3f3f3; color: #202020; display: grid; place-items: center; min-height: 100vh; margin: 0; }
-                main { background: #fff; padding: 2rem; border-radius: 10px; width: min(360px, 90vw); box-shadow: 0 2px 12px rgba(0,0,0,.12); }
-                h1 { font-size: 1.3rem; margin: 0 0 1rem; }
-                label { display: block; font-size: .85rem; margin-bottom: .9rem; }
-                input[type=email], input[type=password] { display: block; width: 100%; box-sizing: border-box; padding: .55rem; margin-top: .25rem; border: 1px solid #bbb; border-radius: 6px; font-size: 1rem; }
-                button { width: 100%; padding: .65rem; border: 0; border-radius: 6px; background: #0f6cbd; color: #fff; font-size: 1rem; cursor: pointer; }
-                .error { background: #fde7e9; color: #a4262c; padding: .5rem .7rem; border-radius: 6px; font-size: .9rem; }
-                .alt { font-size: .85rem; text-align: center; margin-top: 1rem; }
-                @media (prefers-color-scheme: dark) { body { background: #202020; color: #f3f3f3; } main { background: #2b2b2b; } input { background: #1f1f1f; color: inherit; border-color: #555; } }
-              </style>
+              <script src="/theme.js"></script>
+              <link rel="stylesheet" href="/_content/ShadCn.Blazor.Theme.Default/theme.css">
+              <link rel="stylesheet" href="/app.css">
             </head>
             <body>
-              <main>
-                <h1>{{title}}</h1>
-                {{body.Replace("<!--TOKEN-->", token)}}
-              </main>
+              <div class="auth-page">
+                <main class="auth-card rounded-lg border bg-card text-card-foreground shadow-sm">
+                  <h1>{{title}}</h1>
+                  {{body.Replace("<!--TOKEN-->", token)}}
+                </main>
+              </div>
             </body>
             </html>
             """;

@@ -1,0 +1,38 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Nav
+
+<div class="shell @(menuOpen ? "menu-open" : "")">
+    <aside class="sidebar" aria-label="Main navigation">
+        <SidebarNav />
+    </aside>
+
+    <main class="content">
+        <div class="menu-bar">
+            <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" Class="menu-button" aria-label="Open menu"
+                    OnClick="ToggleMenu">
+                <Icon Name="menu" />
+            </Button>
+        </div>
+        @Body
+    </main>
+</div>
+
+@code {
+    private bool menuOpen;
+
+    protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+
+    private void ToggleMenu() => menuOpen = !menuOpen;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (menuOpen)
+        {
+            menuOpen = false;
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
+}

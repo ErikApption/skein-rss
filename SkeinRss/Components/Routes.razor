@@ -1,0 +1,21 @@
+<Router AppAssembly="typeof(Routes).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                <RedirectToLogin />
+            </NotAuthorized>
+            <Authorizing>
+                <div class="empty">Loading…</div>
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(MainLayout)">
+            <div class="page">
+                <div class="page-header"><h1>Page not found</h1></div>
+                <p class="empty">There is nothing at this address. <a href="">Go to Today</a>.</p>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

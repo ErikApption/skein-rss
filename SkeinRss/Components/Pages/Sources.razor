@@ -1,0 +1,344 @@
+@page "/sources"
+@attribute [Authorize]
+@implements IDisposable
+@inject IReaderService Reader
+
+<PageTitle>Follow sources - Skein RSS</PageTitle>
+
+<div class="page wide">
+    <div class="page-header">
+        <h1>Follow sources</h1>
+    </div>
+
+    @if (!string.IsNullOrEmpty(status))
+    {
+        <div style="margin-bottom:1.25rem">
+            <Alert Variant="@(statusIsError ? AlertVariant.Destructive : AlertVariant.Default)">
+                <AlertDescription>@status</AlertDescription>
+            </Alert>
+        </div>
+    }
+
+    <div class="sources-grid">
+        @* ---- Find and follow ---- *@
+        <section aria-labelledby="find-title">
+            <h2 id="find-title" class="panel-title">Find feeds</h2>
+
+            <div class="field">
+                <Label For="search">Search for feeds</Label>
+                <Input id="search" Type="search" Placeholder="For example: technology, space, football"
+                       Value="@searchText" ValueChanged="OnSearchChanged" />
+            </div>
+
+            @if (searching)
+            {
+                <div style="display:grid;gap:.75rem">
+                    <Skeleton Class="h-12 w-full" />
+                    <Skeleton Class="h-12 w-full" />
+                    <Skeleton Class="h-12 w-full" />
+                </div>
+            }
+            else if (searchText.Trim().Length < 2)
+            {
+                <p class="empty" style="padding:.5rem 0">Type at least two letters to search. Press Follow to add a result.</p>
+            }
+            else if (searchFailed)
+            {
+                <p class="empty" style="padding:.5rem 0">Search is unavailable right now. You can still follow a feed by its address below.</p>
+            }
+            else if (results.Count == 0)
+            {
+                <p class="empty" style="padding:.5rem 0">No feeds found.</p>
+            }
+            else
+            {
+                <ul class="source-list">
+                    @foreach (var hit in results)
+                    {
+                        var alreadyFollowing = IsFollowing(hit.FeedUrl);
+                        <li class="source-row">
+                            <SourceIcon Src="@hit.IconUrl" Size="40" />
+                            <div style="min-width:0">
+                                <div class="title">@hit.Title</div>
+                                @if (!string.IsNullOrWhiteSpace(hit.Description))
+                                {
+                                    <div class="desc">@hit.Description</div>
+                                }
+                                <div class="topics">
+                                    @foreach (var topic in hit.Topics.Take(4))
+                                    {
+                                        <Badge Variant="BadgeVariant.Secondary">@topic</Badge>
+                                    }
+                                    @if (hit.Subscribers > 0)
+                                    {
+                                        <span class="meta">@hit.SubscribersText</span>
+                                    }
+                                </div>
+                            </div>
+                            <Button Size="ButtonSize.Sm" Variant="@(alreadyFollowing ? ButtonVariant.Outline : ButtonVariant.Default)"
+                                    Disabled="@(alreadyFollowing || busy)" OnClick="() => FollowAsync(hit.FeedUrl, hit.Topics)">
+                                @(alreadyFollowing ? "Following" : "Follow")
+                            </Button>
+                        </li>
+                    }
+                </ul>
+            }
+
+            <Separator Class="my-4" />
+
+            <div class="field">
+                <Label For="address">Or follow by address</Label>
+                <div class="row-form">
+                    <Input id="address" Placeholder="https://example.com or a feed URL"
+                           Value="@feedUrl" ValueChanged="v => feedUrl = v ?? string.Empty" />
+                    <Button Disabled="busy" OnClick="FollowAddressAsync">Follow</Button>
+                </div>
+            </div>
+        </section>
+
+        @* ---- Manage what is followed ---- *@
+        <section aria-labelledby="following-title">
+            <h2 id="following-title" class="panel-title">Following</h2>
+
+            @if (following is null)
+            {
+                <div style="display:grid;gap:.75rem">
+                    <Skeleton Class="h-12 w-full" />
+                    <Skeleton Class="h-12 w-full" />
+                </div>
+            }
+            else if (following.Count == 0)
+            {
+                <p class="empty" style="padding:.5rem 0">You are not following anything yet.</p>
+            }
+            else
+            {
+                <ul class="source-list">
+                    @foreach (var source in following)
+                    {
+                        var row = source;
+                        <li class="@RowClass(row)" role="button" tabindex="0"
+                            @onclick="() => Pick(row)" @onkeydown="e => OnRowKey(e, row)">
+                            <SourceIcon Src="@source.IconUrl" Size="40" />
+                            <div style="min-width:0">
+                                <div class="title">@source.Title</div>
+                                <div class="meta" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">@source.Subtitle</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+
+                <div class="manage">
+                    @if (selected is null)
+                    {
+                        <p class="meta" style="margin:0">Select a followed source to change or remove it.</p>
+                    }
+                    else
+                    {
+                        <p style="margin:0"><strong>@selected.Title</strong> <span class="meta">(@selected.CategoryName)</span></p>
+                        <div class="row-form">
+                            <Input Placeholder="Category name" aria-label="Category name"
+                                   Value="@categoryName" ValueChanged="v => categoryName = v ?? string.Empty" />
+                            <Button Variant="ButtonVariant.Secondary" Disabled="busy" OnClick="MoveAsync">Move</Button>
+                        </div>
+                        <div>
+                            <Button Variant="ButtonVariant.Destructive" Disabled="busy" OnClick="UnfollowAsync">
+                                <Icon Name="trash" />Unfollow
+                            </Button>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private string searchText = "";
+    private string feedUrl = "";
+    private string categoryName = "";
+    private string? status;
+    private bool statusIsError;
+    private bool searching;
+    private bool searchFailed;
+    private bool busy;
+    private IReadOnlyList<SearchHit> results = [];
+    private IReadOnlyList<FollowedSource>? following;
+    private FollowedSource? selected;
+    private CancellationTokenSource? searchCts;
+
+    protected override async Task OnInitializedAsync() => await LoadFollowingAsync();
+
+    private async Task LoadFollowingAsync()
+    {
+        try
+        {
+            following = await Reader.ListFollowingAsync(CancellationToken.None);
+            // Keep the selection pointing at the fresh copy, or clear it when the source is gone.
+            selected = selected is null ? null : following.FirstOrDefault(f => f.SubscriptionId == selected.SubscriptionId);
+        }
+        catch (ReaderException ex)
+        {
+            following = [];
+            SetStatus(ex.Message, isError: true);
+        }
+    }
+
+    private bool IsFollowing(string url) =>
+        following?.Any(f => string.Equals(f.FeedUrl, url, StringComparison.OrdinalIgnoreCase)) == true;
+
+    // ---- Search (waits briefly so it does not run on every keystroke) -------------------------
+
+    private async Task OnSearchChanged(string? value)
+    {
+        searchText = value ?? "";
+        searchCts?.Cancel();
+        searchCts?.Dispose();
+
+        var query = searchText.Trim();
+        if (query.Length < 2)
+        {
+            results = [];
+            searching = false;
+            searchFailed = false;
+            return;
+        }
+
+        searchCts = new CancellationTokenSource();
+        var token = searchCts.Token;
+        searching = true;
+        searchFailed = false;
+        try
+        {
+            await Task.Delay(400, token);
+            results = await Reader.SearchAsync(query, token);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer search replaces this one and owns the loading state.
+            return;
+        }
+        catch (ReaderException)
+        {
+            results = [];
+            searchFailed = true;
+        }
+
+        searching = false;
+    }
+
+    // ---- Following -----------------------------------------------------------------------------
+
+    private async Task FollowAsync(string url, IReadOnlyList<string> topics)
+    {
+        await RunAsync(async () =>
+        {
+            var followed = await Reader.FollowAsync(url, topics, CancellationToken.None);
+            SetStatus($"Following {followed.Title} in {followed.CategoryName}.", isError: false);
+        });
+    }
+
+    private async Task FollowAddressAsync()
+    {
+        var url = feedUrl.Trim();
+        if (url.Length == 0)
+        {
+            SetStatus("Enter the address of a feed or of a site that has one.", isError: true);
+            return;
+        }
+
+        if (!url.Contains("://", StringComparison.Ordinal))
+        {
+            url = "https://" + url;
+        }
+
+        await RunAsync(async () =>
+        {
+            var followed = await Reader.FollowAsync(url, [], CancellationToken.None);
+            SetStatus($"Following {followed.Title} in {followed.CategoryName}.", isError: false);
+            feedUrl = "";
+        });
+    }
+
+    private string RowClass(FollowedSource source) =>
+        source.SubscriptionId == selected?.SubscriptionId ? "source-row clickable selected" : "source-row clickable";
+
+    private void Pick(FollowedSource source)
+    {
+        selected = source;
+        categoryName = "";
+    }
+
+    private void OnRowKey(KeyboardEventArgs e, FollowedSource source)
+    {
+        if (e.Key is "Enter" or " ")
+        {
+            Pick(source);
+        }
+    }
+
+    private async Task MoveAsync()
+    {
+        var category = categoryName.Trim();
+        if (selected is null || category.Length == 0)
+        {
+            SetStatus("Select a followed source and enter a category name.", isError: true);
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            var moved = await Reader.SetCategoryAsync(selected.SubscriptionId, category, CancellationToken.None);
+            selected = moved;
+            categoryName = "";
+            SetStatus($"{moved.Title} is now in {moved.CategoryName}.", isError: false);
+        });
+    }
+
+    private async Task UnfollowAsync()
+    {
+        if (selected is null)
+        {
+            return;
+        }
+
+        var source = selected;
+        await RunAsync(async () =>
+        {
+            await Reader.UnfollowAsync(source.SubscriptionId, CancellationToken.None);
+            selected = null;
+            SetStatus($"Unfollowed {source.Title}.", isError: false);
+        });
+    }
+
+    /// <summary>Runs a change, reports a failure in the status line, and reloads the list on success.</summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        busy = true;
+        try
+        {
+            await action();
+            await LoadFollowingAsync();
+        }
+        catch (ReaderException ex)
+        {
+            SetStatus(ex.Message, isError: true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void SetStatus(string message, bool isError)
+    {
+        status = message;
+        statusIsError = isError;
+    }
+
+    public void Dispose()
+    {
+        searchCts?.Cancel();
+        searchCts?.Dispose();
+    }
+}

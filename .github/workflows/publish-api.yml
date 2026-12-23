@@ -1,20 +1,20 @@
-name: Publish API image
+name: Publish image
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
     paths:
-      - "skein-rss.Api/**"
-      - "skein-rss.Api.Tests/**"
+      - "SkeinRss/**"
+      - "SkeinRss.Tests/**"
       - "Directory.*"
       - "global.json"
       - ".github/workflows/publish-api.yml"
   pull_request:
     branches: [main]
     paths:
-      - "skein-rss.Api/**"
-      - "skein-rss.Api.Tests/**"
+      - "SkeinRss/**"
+      - "SkeinRss.Tests/**"
       - "Directory.*"
       - "global.json"
       - ".github/workflows/publish-api.yml"
@@ -27,7 +27,7 @@ env:
 
 jobs:
   test:
-    name: Test API
+    name: Test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Test
-        run: dotnet test skein-rss.Api.Tests/skein-rss.Api.Tests.csproj -c Release --logger GitHubActions
+        run: dotnet test SkeinRss.Tests/SkeinRss.Tests.csproj -c Release --logger GitHubActions
 
   publish:
     name: Build and publish image
@@ -75,7 +75,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: skein-rss.Api/Dockerfile
+          file: SkeinRss/Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

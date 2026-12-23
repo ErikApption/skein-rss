@@ -6,10 +6,13 @@ using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using OpenIddict.Validation.AspNetCore;
+using ShadCn.Blazor.Components;
 using SkeinRss.Auth;
+using SkeinRss.Components;
 using SkeinRss.Data;
 using SkeinRss.GrpcServices;
 using SkeinRss.Options;
+using SkeinRss.Reader;
 using SkeinRss.Services.Feeds;
 using SkeinRss.Services.Search;
 using SkeinRss.Services.Stories;
@@ -54,12 +57,20 @@ builder.Services.ConfigureApplicationCookie(o =>
     o.Cookie.SameSite = SameSiteMode.Lax;
 });
 
-// API calls are authenticated with OpenIddict access tokens. The Identity cookie is only used by the login pages.
+// API calls (gRPC, REST, Swagger) are authenticated with OpenIddict access tokens. The web UI uses the Identity
+// cookie. This policy scheme picks one per request, so unauthenticated API calls still get 401, not a redirect.
+const string RequestScheme = "AccessTokenOrCookie";
 builder.Services.Configure<AuthenticationOptions>(o =>
 {
-    o.DefaultScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
-    o.DefaultAuthenticateScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
-    o.DefaultChallengeScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
+    o.DefaultScheme = RequestScheme;
+    o.DefaultAuthenticateScheme = RequestScheme;
+    o.DefaultChallengeScheme = RequestScheme;
+});
+builder.Services.AddAuthentication().AddPolicyScheme(RequestScheme, "Access token or cookie", o =>
+{
+    o.ForwardDefaultSelector = context => IsApiRequest(context.Request)
+        ? OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
+        : IdentityConstants.ApplicationScheme;
 });
 
 var signingCertificate = SigningCertificateStore.LoadOrCreate(auth.KeysPath, auth.KeyPassword);
@@ -181,6 +192,12 @@ builder.Services.AddSingleton<IFeedRefreshService, FeedRefreshService>();
 builder.Services.AddScoped<IUpdatesService, UpdatesService>();
 builder.Services.AddScoped<ISubscriptionManager, SubscriptionManager>();
 
+// --- Web UI: Blazor (interactive server) with ShadCn.Blazor components ------------------------
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddShadCnBlazorComponents();
+builder.Services.AddReader();
+
 var feeds = config.GetSection(FeedsOptions.SectionName).Get<FeedsOptions>() ?? new FeedsOptions();
 builder.Services
     .AddHttpClient<IFeedFetcher, FeedFetcher>(FeedFetcher.HttpClientName, c =>
@@ -238,6 +255,7 @@ app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+app.MapStaticAssets();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapConnectEndpoints();
@@ -245,8 +263,14 @@ app.MapAccountPages();
 app.MapGrpcService<FeedSearchService>();
 app.MapGrpcService<SubscriptionsService>();
 app.MapGrpcService<FeedsService>();
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 await app.RunAsync();
+
+static bool IsApiRequest(HttpRequest request) =>
+    request.Headers.ContainsKey("Authorization")
+    || request.ContentType?.StartsWith("application/grpc", StringComparison.OrdinalIgnoreCase) == true
+    || request.Path.StartsWithSegments("/v1");
 
 /// <summary>Entry point marker so integration tests can use WebApplicationFactory.</summary>
 public partial class Program;
