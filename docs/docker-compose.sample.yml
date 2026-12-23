@@ -1,36 +1,28 @@
-# Sample deployment using the image published to GitHub Container Registry.
+# Runs the image published to GitHub Container Registry.
 #
 #   1. Replace OWNER with the lowercase GitHub user or organization that owns the repository.
-#   2. Set the public address (see "Addresses" below).
-#   3. docker compose -f docs/docker-compose.sample.yml up -d
+#   2. docker compose -f docs/docker-compose.sample.yml up -d
 #
 # If the package is private, log in first:  echo $GITHUB_PAT | docker login ghcr.io -u <user> --password-stdin
 #
-# The container speaks plain HTTP. Put a reverse proxy with TLS in front for anything beyond localhost.
-# The web app uses WebSockets (Blazor Server), so the proxy must allow WebSocket upgrades on port 8080.
-# Native gRPC clients need HTTP/2, so the proxy must forward HTTP/2 to port 8081.
-#
-# Addresses
-#   Auth__Issuer  the public address of the app with a trailing slash. Sign-in tokens carry it.
+# The container speaks plain HTTP on port 8080. Put a reverse proxy with TLS in front for anything beyond
+# localhost. The app keeps a WebSocket open to each browser (Blazor Server), so the proxy must allow
+# WebSocket upgrades.
 
 services:
   skein-rss:
-    image: ghcr.io/OWNER/skein-rss-api:latest
+    image: ghcr.io/OWNER/skein-rss:latest
     restart: unless-stopped
     ports:
-      - "8080:8080"            # web app, REST/JSON, Swagger, gRPC-Web
-      - "8081:8081"            # native gRPC over HTTP/2
+      - "8080:8080"
     environment:
-      Swagger__Enabled: "true"
-      Auth__Issuer: "http://localhost:8080/"
-      Auth__DisableTransportSecurity: "true"    # TLS ends at the reverse proxy. Remove if the app serves HTTPS itself.
-      Auth__AllowRegistration: "true"           # set to false once your accounts exist
+      Auth__AllowRegistration: "true"      # set to false once your accounts exist
       Feeds__CacheTtl: "00:15:00"
       Feeds__SummaryHtml: "Strip"          # Strip | Keep (sanitized HTML)
       Stories__SimilarityThreshold: "0.5"  # lower groups looser variants of a story
       Stories__CategoryMode: "LeadItem"    # LeadItem | WithinCategory
     volumes:
-      - rssfeed-data:/data                 # SQLite database, token signing key and data protection keys
+      - skein-data:/data                   # SQLite database and the keys that protect sign-in cookies
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q 200 <&3'"]
       interval: 30s
@@ -38,4 +30,4 @@ services:
       retries: 3
 
 volumes:
-  rssfeed-data:
+  skein-data:

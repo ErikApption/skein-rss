@@ -1,0 +1,161 @@
+using SkeinRss.Reader;
+
+namespace SkeinRss.Tests.Components;
+
+/// <summary>What the pages talk to, with canned data and a record of what was asked.</summary>
+public sealed class FakeReader : IReaderService
+{
+    public event Action? SourcesChanged;
+
+    // ---- Reading ----
+    public IReadOnlyList<SidebarItem> Sidebar { get; set; } = [];
+    public Func<Selection, string, IReadOnlyList<StoryTile>> TileSource { get; set; } = (_, _) => [];
+    public string Notice { get; set; } = "";
+    public Exception? TilesError { get; set; }
+    public Exception? SidebarError { get; set; }
+
+    /// <summary>When set, loading tiles or the sidebar waits for it. Lets a test look at the loading state.</summary>
+    public TaskCompletionSource? Gate { get; set; }
+
+    public List<(Selection Selection, string Query)> TileRequests { get; } = [];
+    public int SidebarRequests { get; private set; }
+    public int Invalidations { get; private set; }
+    public List<StoryTile> MarkedRead { get; } = [];
+    public List<StoryTile> Toggled { get; } = [];
+    public List<(Selection Selection, string Query)> MarkAllCalls { get; } = [];
+    public bool SaveResult { get; set; } = true;
+
+    public async Task<IReadOnlyList<SidebarItem>> GetSidebarAsync(CancellationToken ct)
+    {
+        SidebarRequests++;
+        if (Gate is not null)
+        {
+            await Gate.Task;
+        }
+
+        return SidebarError is null ? Sidebar : throw SidebarError;
+    }
+
+    public async Task<IReadOnlyList<StoryTile>> GetTilesAsync(Selection selection, string query, CancellationToken ct)
+    {
+        TileRequests.Add((selection, query));
+        if (Gate is not null)
+        {
+            await Gate.Task;
+        }
+
+        return TilesError is null ? TileSource(selection, query) : throw TilesError;
+    }
+
+    public Task<string> GetNoticeAsync(CancellationToken ct) => Task.FromResult(Notice);
+
+    public void Invalidate() => Invalidations++;
+
+    public Task MarkReadAsync(StoryTile tile)
+    {
+        MarkedRead.Add(tile);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> ToggleReadLaterAsync(StoryTile tile)
+    {
+        Toggled.Add(tile);
+        return Task.FromResult(SaveResult);
+    }
+
+    public Task MarkAllReadAsync(Selection selection, string query, CancellationToken ct)
+    {
+        MarkAllCalls.Add((selection, query));
+        return Task.CompletedTask;
+    }
+
+    // ---- Following ----
+    public IReadOnlyList<SearchHit> SearchResults { get; set; } = [];
+    public Exception? SearchError { get; set; }
+    public List<string> Searches { get; } = [];
+    public List<FollowedSource> Following { get; } = [];
+    public Exception? FollowError { get; set; }
+    public List<(string Url, IReadOnlyList<string> Topics)> Followed { get; } = [];
+    public List<long> Unfollowed { get; } = [];
+
+    public Task<IReadOnlyList<SearchHit>> SearchAsync(string query, CancellationToken ct)
+    {
+        Searches.Add(query);
+        return SearchError is null ? Task.FromResult(SearchResults) : throw SearchError;
+    }
+
+    public Task<IReadOnlyList<FollowedSource>> ListFollowingAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<FollowedSource>>([.. Following]);
+
+    public Task<FollowedSource> FollowAsync(string url, IEnumerable<string> topics, CancellationToken ct)
+    {
+        if (FollowError is not null)
+        {
+            throw FollowError;
+        }
+
+        Followed.Add((url, [.. topics]));
+        var added = new FollowedSource(100 + Following.Count, new Uri(url).Host, url, "News", true, null);
+        Following.Add(added);
+        SourcesChanged?.Invoke();
+        return Task.FromResult(added);
+    }
+
+    public Task UnfollowAsync(long subscriptionId, CancellationToken ct)
+    {
+        Unfollowed.Add(subscriptionId);
+        Following.RemoveAll(f => f.SubscriptionId == subscriptionId);
+        SourcesChanged?.Invoke();
+        return Task.CompletedTask;
+    }
+
+    public Task<FollowedSource> SetCategoryAsync(long subscriptionId, string categoryName, CancellationToken ct)
+    {
+        var index = Following.FindIndex(f => f.SubscriptionId == subscriptionId);
+        Following[index] = Following[index] with { CategoryName = categoryName, CategoryIsAuto = false };
+        SourcesChanged?.Invoke();
+        return Task.FromResult(Following[index]);
+    }
+
+    public void RaiseSourcesChanged() => SourcesChanged?.Invoke();
+}
+
+/// <summary>Short ways to build the records the components show.</summary>
+public static class Make
+{
+    public static readonly DateTimeOffset Published = new(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
+
+    public static ArticleItem Other(
+        long id, string source, string title, string? icon = "https://icons.test/other.png", string? link = "https://other.test/story", string age = "2h") =>
+        new(id, id, title, "", source, icon, link is null ? null : new Uri(link), null, Published, age);
+
+    public static StoryTile Tile(
+        long id = 1,
+        string title = "Rust ships a new release",
+        string source = "Tech Feed",
+        string? icon = "https://icons.test/tech.png",
+        string summary = "A summary of the release.",
+        string? link = "https://tech.test/rust",
+        string? image = "https://img.test/rust.jpg",
+        bool isRead = false,
+        bool isSaved = false,
+        bool header = false,
+        string dateHeader = "Dec 23, 2026",
+        params ArticleItem[] others) =>
+        new(id, title, summary, source, icon,
+            link is null ? null : new Uri(link),
+            image is null ? null : new Uri(image),
+            Published, "1h", dateHeader, header, isRead, isSaved, others);
+
+    public static SidebarItem Category(long id, string title) => new(SelectionKind.Category, id, title, null, IsCategory: true);
+
+    public static SidebarItem FeedItem(long id, string title, string? icon = null) => new(SelectionKind.Feed, id, title, icon, IsCategory: false);
+
+    public static SidebarItem All() => new(SelectionKind.All, 0, "All", null, IsCategory: false);
+
+    public static FollowedSource Source(long id, string title, string category = "News", bool auto = true, string? icon = "https://icons.test/s.png") =>
+        new(id, title, $"https://{title.Replace(' ', '-').ToLowerInvariant()}.test/rss", category, auto, icon);
+
+    public static SearchHit Hit(string title, string url, string description = "About it", string[]? topics = null, long subscribers = 0) =>
+        new(url, title, description, "https://site.test", "https://icons.test/hit.png", topics ?? [], subscribers);
+}

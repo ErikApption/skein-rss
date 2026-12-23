@@ -1,0 +1,26 @@
+@* One of the other sources of a story: its icon, name and age, then its own headline. *@
+@if (Item.Link is not null)
+{
+    <a class="cluster-item" href="@Item.Link" target="_blank" rel="noopener noreferrer" @onclick="OnOpen">
+        @Content
+    </a>
+}
+else
+{
+    <span class="cluster-item">@Content</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public ArticleItem Item { get; set; } = default!;
+
+    /// <summary>Raised when the headline is opened.</summary>
+    [Parameter] public EventCallback OnOpen { get; set; }
+
+    private RenderFragment Content => @<text>
+        <SourceIcon Src="@Item.SourceIcon" Size="16" />
+        <span class="cluster-text">
+            <span class="cluster-source">@Item.Source <span class="cluster-age">/ @Item.Age</span></span>
+            <span class="cluster-headline">@Item.Title</span>
+        </span>
+    </text>;
+}

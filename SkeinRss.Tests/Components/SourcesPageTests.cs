@@ -1,0 +1,298 @@
+using AngleSharp.Dom;
+using Bunit;
+using SkeinRss.Components.Pages;
+using SkeinRss.Reader;
+
+namespace SkeinRss.Tests.Components;
+
+public class SourcesPageTests : ComponentTests
+{
+    private static readonly TimeSpan Debounce = TimeSpan.FromSeconds(5);
+
+    private IRenderedComponent<Sources> Render() => Ctx.Render<Sources>();
+
+    private static IReadOnlyList<IElement> FollowingRows(IRenderedComponent<Sources> cut) =>
+        cut.FindAll("section[aria-labelledby=following-title] .source-row");
+
+    private static IReadOnlyList<IElement> ResultRows(IRenderedComponent<Sources> cut) =>
+        cut.FindAll("section[aria-labelledby=find-title] .source-row");
+
+    private static void Search(IRenderedComponent<Sources> cut, string text) => Type(cut, "#search", text);
+
+    private static IElement AddressButton(IRenderedComponent<Sources> cut) => cut.FindAll(".row-form")[0].QuerySelector("button")!;
+
+    private static string Status(IRenderedComponent<Sources> cut) => cut.Find("[role=alert]").TextContent.Trim();
+
+    // ---- Following list ----
+
+    [Test]
+    public void Lists_what_is_followed_with_icon_name_category_and_address()
+    {
+        Reader.Following.Add(Make.Source(1, "Ars Technica", "Tech", auto: true));
+        Reader.Following.Add(Make.Source(2, "BBC News", "My News", auto: false, icon: null));
+
+        var cut = Render();
+
+        var rows = FollowingRows(cut);
+        rows.Should().HaveCount(2);
+        rows[0].QuerySelector("img.source-icon")!.GetAttribute("src").Should().Be("https://icons.test/s.png");
+        rows[0].QuerySelector(".title")!.TextContent.Should().Be("Ars Technica");
+        rows[0].QuerySelector(".meta")!.TextContent.Should().Be("Tech (auto) / https://ars-technica.test/rss");
+        rows[1].QuerySelector(".source-icon.placeholder").Should().NotBeNull();
+        rows[1].QuerySelector(".meta")!.TextContent.Should().StartWith("My News / ", "a category chosen by the user is not marked auto");
+    }
+
+    [Test]
+    public void Says_so_when_nothing_is_followed()
+    {
+        var cut = Render();
+
+        cut.Find("section[aria-labelledby=following-title] .empty").TextContent.Should().Be("You are not following anything yet.");
+    }
+
+    // ---- Searching ----
+
+    [Test]
+    public void Asks_for_at_least_two_letters_before_searching()
+    {
+        var cut = Render();
+        cut.Find("section[aria-labelledby=find-title] .empty").TextContent.Should().Contain("at least two letters");
+
+        Search(cut, "a");
+
+        Reader.Searches.Should().BeEmpty();
+        cut.Find("section[aria-labelledby=find-title] .empty").TextContent.Should().Contain("at least two letters");
+    }
+
+    [Test]
+    public void Search_results_show_icon_description_topics_and_followers()
+    {
+        Reader.SearchResults =
+        [
+            Make.Hit("Space News", "https://space.test/rss", "All about space", ["space", "science", "tech", "news", "extra"], 12345),
+        ];
+        var cut = Render();
+
+        Search(cut, "space");
+
+        cut.WaitForAssertion(() => ResultRows(cut).Should().ContainSingle(), Debounce);
+        var row = ResultRows(cut)[0];
+        row.QuerySelector("img.source-icon")!.GetAttribute("src").Should().Be("https://icons.test/hit.png");
+        row.QuerySelector(".title")!.TextContent.Should().Be("Space News");
+        row.QuerySelector(".desc")!.TextContent.Should().Be("All about space");
+        row.QuerySelectorAll(".topics .inline-flex, .topics > div").Length.Should().BeGreaterThan(0);
+        row.TextContent.Should().Contain("space").And.Contain("science").And.Contain("tech").And.Contain("news");
+        row.TextContent.Should().NotContain("extra", "only the first four topics are shown");
+        row.QuerySelector(".meta")!.TextContent.Should().Be("12,345 followers");
+        Reader.Searches.Should().Equal("space");
+    }
+
+    [Test]
+    public void Typing_quickly_searches_once_for_the_final_text()
+    {
+        Reader.SearchResults = [Make.Hit("Space News", "https://space.test/rss")];
+        var cut = Render();
+
+        Search(cut, "sp");
+        Search(cut, "spa");
+        Search(cut, "space");
+
+        cut.WaitForAssertion(() => ResultRows(cut).Should().ContainSingle(), Debounce);
+        Reader.Searches.Should().Equal("space");
+    }
+
+    [Test]
+    public void A_search_with_no_results_says_so()
+    {
+        var cut = Render();
+
+        Search(cut, "zzzz");
+
+        cut.WaitForAssertion(
+            () => cut.Find("section[aria-labelledby=find-title] .empty").TextContent.Should().Be("No feeds found."), Debounce);
+    }
+
+    [Test]
+    public void When_search_is_down_the_page_points_to_following_by_address()
+    {
+        Reader.SearchError = new ReaderException("The feed search is not available right now.");
+        var cut = Render();
+
+        Search(cut, "space");
+
+        cut.WaitForAssertion(
+            () => cut.Find("section[aria-labelledby=find-title] .empty").TextContent.Should().Contain("follow a feed by its address"), Debounce);
+    }
+
+    [Test]
+    public void Clearing_the_search_clears_the_results()
+    {
+        Reader.SearchResults = [Make.Hit("Space News", "https://space.test/rss")];
+        var cut = Render();
+        Search(cut, "space");
+        cut.WaitForAssertion(() => ResultRows(cut).Should().ContainSingle(), Debounce);
+
+        Search(cut, "");
+        ResultRows(cut).Should().BeEmpty();
+        cut.Find("section[aria-labelledby=find-title] .empty").TextContent.Should().Contain("at least two letters");
+    }
+
+    // ---- Following from a result ----
+
+    [Test]
+    public void Following_a_result_adds_it_to_the_list_and_says_where_it_went()
+    {
+        Reader.SearchResults = [Make.Hit("Space News", "https://space.test/rss", topics: ["space", "science"])];
+        var cut = Render();
+        Search(cut, "space");
+        cut.WaitForAssertion(() => ResultRows(cut).Should().ContainSingle(), Debounce);
+
+        cut.Find("section[aria-labelledby=find-title] .source-row button").Click();
+
+        var followed = Reader.Followed.Should().ContainSingle().Subject;
+        followed.Url.Should().Be("https://space.test/rss");
+        followed.Topics.Should().Equal("space", "science");
+        Status(cut).Should().Be("Following space.test in News.");
+        FollowingRows(cut).Should().ContainSingle();
+    }
+
+    [Test]
+    public void A_result_that_is_already_followed_cannot_be_followed_again()
+    {
+        Reader.Following.Add(Make.Source(1, "Space News") with { FeedUrl = "https://space.test/rss" });
+        Reader.SearchResults = [Make.Hit("Space News", "https://space.test/rss")];
+        var cut = Render();
+
+        Search(cut, "space");
+        cut.WaitForAssertion(() => ResultRows(cut).Should().ContainSingle(), Debounce);
+
+        var button = ResultRows(cut)[0].QuerySelector("button")!;
+        button.TextContent.Trim().Should().Be("Following");
+        button.HasAttribute("disabled").Should().BeTrue();
+    }
+
+    // ---- Following by address ----
+
+    [Test]
+    public void An_empty_address_asks_for_one()
+    {
+        var cut = Render();
+
+        AddressButton(cut).Click();
+
+        Status(cut).Should().Be("Enter the address of a feed or of a site that has one.");
+        Reader.Followed.Should().BeEmpty();
+    }
+
+    [Test]
+    public void An_address_without_a_scheme_is_followed_over_https_and_the_box_is_cleared()
+    {
+        var cut = Render();
+        Type(cut, "#address", "example.com/feed.xml");
+
+        AddressButton(cut).Click();
+
+        Reader.Followed.Should().ContainSingle().Which.Url.Should().Be("https://example.com/feed.xml");
+        Status(cut).Should().Be("Following example.com in News.");
+        cut.Find("#address").GetAttribute("value").Should().BeNullOrEmpty();
+    }
+
+    [Test]
+    public void An_address_with_a_scheme_is_used_as_typed()
+    {
+        var cut = Render();
+        Type(cut, "#address", "http://example.com/rss");
+
+        AddressButton(cut).Click();
+
+        Reader.Followed.Single().Url.Should().Be("http://example.com/rss");
+    }
+
+    [Test]
+    public void A_failed_follow_shows_the_reason_and_keeps_the_address()
+    {
+        Reader.FollowError = new ReaderException("No RSS or Atom feed was found at this address.");
+        var cut = Render();
+        Type(cut, "#address", "example.com");
+
+        AddressButton(cut).Click();
+
+        Status(cut).Should().Be("No RSS or Atom feed was found at this address.");
+        cut.Find("[role=alert]").ClassList.Should().Contain(c => c.Contains("destructive"), "a failure is styled as an error");
+        cut.Find("#address").GetAttribute("value").Should().Be("example.com");
+        FollowingRows(cut).Should().BeEmpty();
+    }
+
+    // ---- Managing ----
+
+    [Test]
+    public void Selecting_a_followed_source_opens_its_controls()
+    {
+        Reader.Following.Add(Make.Source(1, "Ars Technica", "Tech"));
+        var cut = Render();
+        cut.Find("section[aria-labelledby=following-title] .manage").TextContent.Should().Contain("Select a followed source");
+
+        FollowingRows(cut)[0].Click();
+
+        FollowingRows(cut)[0].ClassList.Should().Contain("selected");
+        var manage = cut.Find(".manage").TextContent;
+        manage.Should().Contain("Ars Technica").And.Contain("(Tech)");
+        cut.Find("button:contains('Unfollow')").Should().NotBeNull();
+    }
+
+    [Test]
+    public void A_followed_source_can_be_selected_from_the_keyboard()
+    {
+        Reader.Following.Add(Make.Source(1, "Ars Technica"));
+        var cut = Render();
+
+        FollowingRows(cut)[0].KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" });
+
+        FollowingRows(cut)[0].ClassList.Should().Contain("selected");
+    }
+
+    [Test]
+    public void Moving_to_a_category_updates_the_source()
+    {
+        Reader.Following.Add(Make.Source(1, "Ars Technica", "Tech"));
+        var cut = Render();
+        FollowingRows(cut)[0].Click();
+
+        Type(cut, "input[aria-label='Category name']", "Work");
+        cut.Find("button:contains('Move')").Click();
+
+        Status(cut).Should().Be("Ars Technica is now in Work.");
+        cut.Find(".manage").TextContent.Should().Contain("(Work)");
+        FollowingRows(cut)[0].QuerySelector(".meta")!.TextContent.Should().StartWith("Work / ", "a chosen category is no longer auto");
+        cut.Find("input[aria-label='Category name']").GetAttribute("value").Should().BeNullOrEmpty();
+    }
+
+    [Test]
+    public void Moving_without_a_category_name_explains_what_is_missing()
+    {
+        Reader.Following.Add(Make.Source(1, "Ars Technica"));
+        var cut = Render();
+        FollowingRows(cut)[0].Click();
+
+        cut.Find("button:contains('Move')").Click();
+
+        Status(cut).Should().Be("Select a followed source and enter a category name.");
+    }
+
+    [Test]
+    public void Unfollowing_removes_the_source_and_clears_the_selection()
+    {
+        Reader.Following.Add(Make.Source(1, "Ars Technica"));
+        Reader.Following.Add(Make.Source(2, "BBC News"));
+        var cut = Render();
+        FollowingRows(cut)[0].Click();
+
+        cut.Find("button:contains('Unfollow')").Click();
+
+        Reader.Unfollowed.Should().Equal(1);
+        Status(cut).Should().Be("Unfollowed Ars Technica.");
+        FollowingRows(cut).Select(r => r.QuerySelector(".title")!.TextContent).Should().Equal("BBC News");
+        cut.FindAll("button:contains('Unfollow')").Should().BeEmpty();
+        cut.Find(".manage").TextContent.Should().Contain("Select a followed source");
+    }
+}

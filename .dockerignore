@@ -1,6 +1,13 @@
 **/bin
 **/obj
+**/*.db
+**/*.db-*
+**/keys
+**/*.user
 .git
+.github
+.kiro
 .vs
-*.db
-
+.vscode
+docs
+SkeinRss.Tests

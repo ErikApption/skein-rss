@@ -1,0 +1,85 @@
+@* One story. The same news from several feeds is one card: the major source on top, the others listed below. *@
+<article class="tile @(Tile.IsRead ? "read" : "")">
+    <div class="tile-thumb">
+        @if (Tile.ImageUrl is not null)
+        {
+            <img src="@Tile.ImageUrl" alt="" loading="lazy" referrerpolicy="no-referrer"
+                 onerror="this.style.display='none'" />
+        }
+    </div>
+
+    <div class="tile-body">
+        <h3 class="tile-title">
+            @if (Tile.Link is not null)
+            {
+                <a href="@Tile.Link" target="_blank" rel="noopener noreferrer" @onclick="() => OpenAsync()">@Tile.Title</a>
+            }
+            else
+            {
+                @Tile.Title
+            }
+        </h3>
+
+        <div class="tile-source">
+            <SourceIcon Src="@Tile.SourceIcon" Size="16" />
+            <span>@Tile.Source / @Tile.Age</span>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Tile.Summary))
+        {
+            <p class="tile-summary">@Tile.Summary</p>
+        }
+
+        @if (Tile.HasAlternates)
+        {
+            <div class="cluster" role="group" aria-label="Also reported by">
+                <ul>
+                    @foreach (var other in Tile.Alternates.Take(VisibleOthers))
+                    {
+                        <li><OtherSource Item="other" OnOpen="OpenAsync" /></li>
+                    }
+                </ul>
+
+                @if (Tile.Alternates.Count > VisibleOthers)
+                {
+                    <details>
+                        <summary>@(Tile.Alternates.Count - VisibleOthers) more @(Tile.Alternates.Count - VisibleOthers == 1 ? "source" : "sources")</summary>
+                        <ul>
+                            @foreach (var other in Tile.Alternates.Skip(VisibleOthers))
+                            {
+                                <li><OtherSource Item="other" OnOpen="OpenAsync" /></li>
+                            }
+                        </ul>
+                    </details>
+                }
+            </div>
+        }
+
+        <div class="tile-actions">
+            <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" OnClick="ToggleReadLaterAsync">
+                <Icon Name="bookmark" />@(Tile.IsReadLater ? "Saved" : "Save for later")
+            </Button>
+        </div>
+    </div>
+</article>
+
+@code {
+    /// <summary>How many other sources show before the rest fold into "N more sources".</summary>
+    private const int VisibleOthers = 3;
+
+    /// <summary>
+    /// The story. Its own icon, preview image, headline and summary are the major source's: the one the
+    /// clusterer chose as lead, which is a source with a preview image (when any has one) and the fullest summary.
+    /// <see cref="StoryTile.Alternates"/> are the other sources.
+    /// </summary>
+    [Parameter, EditorRequired] public StoryTile Tile { get; set; } = default!;
+
+    /// <summary>Raised when a headline of the story is opened, so the story counts as read.</summary>
+    [Parameter] public EventCallback<StoryTile> OnOpen { get; set; }
+
+    [Parameter] public EventCallback<StoryTile> OnToggleReadLater { get; set; }
+
+    private Task OpenAsync() => OnOpen.InvokeAsync(Tile);
+
+    private Task ToggleReadLaterAsync() => OnToggleReadLater.InvokeAsync(Tile);
+}

@@ -1,26 +1,22 @@
+# Builds and runs the app locally:  docker compose up --build   then open http://localhost:8080
 services:
   skein-rss:
     build:
       context: .
       dockerfile: SkeinRss/Dockerfile
     ports:
-      - "8080:8080"   # web app, REST/JSON, Swagger, gRPC-Web
-      - "8081:8081"   # native gRPC (h2c)
+      - "8080:8080"
     environment:
-      Swagger__Enabled: "true"
-      # The address clients use to reach this API. Sign-in tokens carry it as the issuer, so it must match
-      # exactly what the apps connect to (including the trailing slash).
-      Auth__Issuer: "http://localhost:8080/"
-      # TLS ends at a reverse proxy in production. Remove this when the API itself serves HTTPS.
-      Auth__DisableTransportSecurity: "true"
+      Auth__AllowRegistration: "true"   # set to false once your accounts exist
       Feeds__SummaryHtml: "Strip"        # Strip | Keep
       Stories__CategoryMode: "LeadItem"  # LeadItem | WithinCategory
     volumes:
-      - rssfeed-data:/data
+      - skein-data:/data                 # SQLite database and the keys that protect sign-in cookies
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q 200 <&3'"]
       interval: 30s
       timeout: 5s
       retries: 3
+
 volumes:
-  rssfeed-data:
+  skein-data:

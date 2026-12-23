@@ -1,0 +1,338 @@
+using Bunit;
+using SkeinRss.Components.Pages;
+using SkeinRss.Reader;
+
+namespace SkeinRss.Tests.Components;
+
+public class StoriesPageTests : ComponentTests
+{
+    private IRenderedComponent<Stories> Render(string path = "/")
+    {
+        Nav.NavigateTo(path);
+        return Ctx.Render<Stories>();
+    }
+
+    private static string[] Titles(IRenderedComponent<Stories> cut) =>
+        cut.FindAll(".tile-title").Select(t => t.TextContent.Trim()).ToArray();
+
+    // ---- Which stories are asked for ----
+
+    [TestCase("/", SelectionKind.Today, "Today")]
+    [TestCase("/all", SelectionKind.All, "All")]
+    [TestCase("/read-later", SelectionKind.ReadLater, "Read later")]
+    [TestCase("/recent", SelectionKind.Recent, "Recently read")]
+    public void Each_page_asks_for_its_own_list_and_titles_itself(string path, SelectionKind kind, string title)
+    {
+        var cut = Render(path);
+
+        Reader.TileRequests.Should().ContainSingle().Which.Selection.Kind.Should().Be(kind);
+        cut.Find("h1").TextContent.Should().Be(title);
+    }
+
+    [Test]
+    public void A_category_page_is_titled_with_the_category_name()
+    {
+        Reader.Sidebar = [Make.Category(20, "Tech"), Make.FeedItem(2, "Ars Technica")];
+
+        var cut = Render("/category/20");
+
+        cut.Find("h1").TextContent.Should().Be("Tech");
+        Reader.TileRequests.Single().Selection.Should().Be(new Selection(SelectionKind.Category, 20, "Tech"));
+    }
+
+    [Test]
+    public void A_feed_page_is_titled_with_the_feed_name()
+    {
+        Reader.Sidebar = [Make.Category(20, "Tech"), Make.FeedItem(2, "Ars Technica")];
+
+        var cut = Render("/feed/2");
+
+        cut.Find("h1").TextContent.Should().Be("Ars Technica");
+        Reader.TileRequests.Single().Selection.Should().Be(new Selection(SelectionKind.Feed, 2, "Ars Technica"));
+    }
+
+    [Test]
+    public void An_unknown_feed_still_loads_with_a_generic_title()
+    {
+        var cut = Render("/feed/99");
+
+        cut.Find("h1").TextContent.Should().Be("Feed");
+    }
+
+    // ---- Stories ----
+
+    [Test]
+    public void Stories_are_shown_as_cards_with_one_date_header_per_day()
+    {
+        Reader.TileSource = (_, _) =>
+        [
+            Make.Tile(1, "First", header: true, dateHeader: "Dec 23, 2026"),
+            Make.Tile(2, "Second"),
+            Make.Tile(3, "Third", header: true, dateHeader: "Dec 22, 2026"),
+        ];
+
+        var cut = Render();
+
+        cut.FindAll("h2.date-header").Select(h => h.TextContent).Should().Equal("Dec 23, 2026", "Dec 22, 2026");
+        Titles(cut).Should().Equal("First", "Second", "Third");
+    }
+
+    [Test]
+    public void A_clustered_story_is_one_card_with_its_other_sources()
+    {
+        Reader.TileSource = (_, _) =>
+        [
+            Make.Tile(1, "Rust ships", others:
+            [
+                Make.Other(2, "BBC News", "Rust 1.99 released"),
+                Make.Other(3, "The Guardian", "New Rust lands"),
+            ]),
+        ];
+
+        var cut = Render();
+
+        cut.FindAll(".tile").Should().ContainSingle();
+        cut.FindAll(".cluster li").Should().HaveCount(2);
+    }
+
+    [Test]
+    public void While_loading_placeholders_are_shown()
+    {
+        Reader.Gate = new TaskCompletionSource();
+        Reader.TileSource = (_, _) => [Make.Tile(1, "Loaded")];
+
+        var cut = Render();
+
+        cut.FindAll(".tile").Should().BeEmpty();
+        cut.FindAll(".skeleton-row").Should().NotBeEmpty();
+
+        Reader.Gate.SetResult();
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Loaded"));
+        cut.FindAll(".skeleton-row").Should().BeEmpty();
+    }
+
+    [TestCase("/", "Nothing here yet. Follow some sources to fill this page.")]
+    [TestCase("/read-later", "Nothing saved yet.")]
+    [TestCase("/recent", "Stories you open show up here.")]
+    public void An_empty_list_says_what_to_do(string path, string text)
+    {
+        var cut = Render(path);
+
+        cut.Find(".empty").TextContent.Should().Contain(text);
+    }
+
+    [Test]
+    public void A_notice_about_failed_feeds_is_shown()
+    {
+        Reader.Notice = "BBC News: HTTP 500";
+        Reader.TileSource = (_, _) => [Make.Tile()];
+
+        var cut = Render();
+
+        cut.Find(".notice").TextContent.Should().Be("BBC News: HTTP 500");
+    }
+
+    // ---- Failures ----
+
+    [Test]
+    public void A_failed_load_shows_the_reason_and_can_be_retried()
+    {
+        Reader.TilesError = new ReaderException("The server could not be reached.");
+        var cut = Render();
+
+        cut.Find("[role=alert]").TextContent.Should().Contain("The stories could not be loaded").And.Contain("The server could not be reached.");
+
+        Reader.TilesError = null;
+        Reader.TileSource = (_, _) => [Make.Tile(1, "Back again")];
+        cut.Find("[role=alert] button").Click();
+
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Back again"));
+        cut.FindAll("[role=alert]").Should().BeEmpty();
+        Reader.Invalidations.Should().Be(1, "retrying asks the server again");
+    }
+
+    [Test]
+    public void An_unexpected_network_failure_gets_a_friendly_message()
+    {
+        Reader.TilesError = new HttpRequestException("socket closed");
+
+        var cut = Render();
+
+        cut.Find("[role=alert]").TextContent.Should().Contain("could not be reached").And.NotContain("socket closed");
+    }
+
+    // ---- Search ----
+
+    [Test]
+    public void Typing_in_the_search_box_filters_on_the_server_side_list()
+    {
+        Reader.TileSource = (_, query) => query == "rust" ? [Make.Tile(1, "Rust ships")] : [Make.Tile(1, "Rust ships"), Make.Tile(2, "Other news")];
+        var cut = Render();
+        Titles(cut).Should().HaveCount(2);
+
+        Type(cut, "input[type=search]", "rust");
+
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Rust ships"));
+        Reader.TileRequests.Last().Query.Should().Be("rust");
+    }
+
+    [Test]
+    public void A_search_with_no_matches_says_so()
+    {
+        Reader.TileSource = (_, query) => query.Length > 0 ? [] : [Make.Tile()];
+        var cut = Render();
+
+        Type(cut, "input[type=search]", "nothing like this");
+
+        cut.WaitForAssertion(() => cut.Find(".empty").TextContent.Should().Be("No stories match your search."));
+    }
+
+    // ---- Paging ----
+
+    [Test]
+    public void Long_lists_show_fifty_at_a_time()
+    {
+        Reader.TileSource = (_, _) => [.. Enumerable.Range(1, 120).Select(i => Make.Tile(i, $"Story {i}"))];
+        var cut = Render();
+
+        cut.FindAll(".tile").Should().HaveCount(50);
+
+        cut.Find(".more button").Click();
+        cut.FindAll(".tile").Should().HaveCount(100);
+
+        cut.Find(".more button").Click();
+        cut.FindAll(".tile").Should().HaveCount(120);
+        cut.FindAll(".more").Should().BeEmpty("everything is showing");
+    }
+
+    // ---- Read state ----
+
+    [Test]
+    public void Opening_a_story_marks_it_read_and_dims_it()
+    {
+        var tile = Make.Tile(1, "Rust ships");
+        Reader.TileSource = (_, _) => [tile];
+        var cut = Render();
+
+        cut.Find(".tile-title a").Click();
+
+        Reader.MarkedRead.Should().ContainSingle().Which.Id.Should().Be(1);
+        cut.Find(".tile").ClassList.Should().Contain("read");
+    }
+
+    [Test]
+    public void Saving_a_story_marks_it_saved()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "Rust ships")];
+        var cut = Render();
+
+        cut.Find(".tile-actions button").Click();
+
+        Reader.Toggled.Should().ContainSingle();
+        cut.Find(".tile-actions button").TextContent.Trim().Should().Be("Saved");
+    }
+
+    [Test]
+    public void Removing_a_story_from_the_read_later_list_takes_it_off_the_page()
+    {
+        Reader.SaveResult = false;
+        Reader.TileSource = (_, _) => [Make.Tile(1, "Keep", isSaved: true), Make.Tile(2, "Drop", isSaved: true)];
+        var cut = Render("/read-later");
+
+        cut.FindAll(".tile-actions button")[1].Click();
+
+        Titles(cut).Should().Equal("Keep");
+    }
+
+    [Test]
+    public void Mark_all_read_covers_the_current_list_and_reloads()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile()];
+        var cut = Render();
+        var requests = Reader.TileRequests.Count;
+
+        cut.Find("button[aria-label='Mark all as read']").Click();
+
+        Reader.MarkAllCalls.Should().ContainSingle().Which.Should().Be((Selection.Today, ""));
+        Reader.TileRequests.Count.Should().BeGreaterThan(requests);
+    }
+
+    [Test]
+    public void Mark_all_read_respects_the_search()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile()];
+        var cut = Render();
+        Type(cut, "input[type=search]", "rust");
+
+        cut.Find("button[aria-label='Mark all as read']").Click();
+
+        Reader.MarkAllCalls.Single().Query.Should().Be("rust");
+    }
+
+    [Test]
+    public void Refresh_drops_the_cache_and_reloads()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile()];
+        var cut = Render();
+
+        cut.Find("button[aria-label='Refresh']").Click();
+
+        Reader.Invalidations.Should().Be(1);
+        Reader.TileRequests.Should().HaveCount(2);
+    }
+
+    // ---- Navigating between lists ----
+
+    [Test]
+    public void The_same_page_follows_the_address_to_another_list()
+    {
+        Reader.Sidebar = [Make.Category(20, "Tech"), Make.FeedItem(2, "Ars Technica")];
+        Reader.TileSource = (selection, _) => [Make.Tile(1, $"Story of {selection.Title}")];
+        var cut = Render("/");
+        Titles(cut).Should().Equal("Story of Today");
+
+        Nav.NavigateTo("/category/20");
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find("h1").TextContent.Should().Be("Tech");
+            Titles(cut).Should().Equal("Story of Tech");
+        });
+
+        Nav.NavigateTo("/feed/2");
+        cut.WaitForAssertion(() => cut.Find("h1").TextContent.Should().Be("Ars Technica"));
+
+        Nav.NavigateTo("/recent");
+        cut.WaitForAssertion(() => cut.Find("h1").TextContent.Should().Be("Recently read"));
+    }
+
+    [Test]
+    public void Going_to_a_different_page_does_not_reload_the_list()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile()];
+        var cut = Render();
+        var requests = Reader.TileRequests.Count;
+
+        Nav.NavigateTo("/sources");
+
+        Reader.TileRequests.Should().HaveCount(requests);
+        cut.Find("h1").TextContent.Should().Be("Today");
+    }
+
+    [Test]
+    public void A_new_list_starts_with_an_empty_search_and_the_first_page()
+    {
+        Reader.TileSource = (_, _) => [.. Enumerable.Range(1, 80).Select(i => Make.Tile(i, $"Story {i}"))];
+        var cut = Render("/");
+        Type(cut, "input[type=search]", "rust");
+        cut.Find(".more button").Click();
+
+        Nav.NavigateTo("/all");
+
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find("input[type=search]").GetAttribute("value").Should().BeNullOrEmpty();
+            cut.FindAll(".tile").Should().HaveCount(50);
+        });
+        Reader.TileRequests.Last().Query.Should().BeEmpty();
+    }
+}

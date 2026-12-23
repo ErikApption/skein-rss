@@ -1,8 +1,8 @@
 # Skein RSS
 
-A web feed reader. ASP.NET Core serves a Blazor Server interface built with [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components, plus the gRPC and REST API behind it.
+A web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
 
-- Today, All, categories and single feeds, with stories from several feeds grouped into one tile.
+- Today, All, categories and single feeds. The same news from several feeds is one card: the major source on top with its icon, preview and summary, the other sources listed below it with their icon, name and headline.
 - Search, mark all read, save for later, recently read, light and dark theme.
 - Follow sources by searching Feedly's public index or by feed or site address, and move them between categories.
 - Inter, self-hosted.
@@ -16,19 +16,83 @@ dotnet run --project SkeinRss      # http://localhost:5180 (https://localhost:71
 dotnet test
 ```
 
-Open the address, choose **Create one** on the sign-in page, then use **Follow sources**. Swagger is at `/swagger` in Development.
+Open the address, choose **Create one** on the sign-in page, then use **Follow sources**.
+
+With Docker: `docker compose up --build`, then open http://localhost:8080.
+
+## How it renders
+
+The app uses the mixed render modes of a Blazor Web App (`Components/App.razor`).
+
+- **Static server-side rendering** for sign-in, create account, sign-out and the error page (`Components/Account`). These are plain HTML forms with antiforgery tokens, with no WebSocket, so the sign-in cookie can be set on the response.
+- **Interactive Server** for the reader. Pages run on the server and update the browser over a WebSocket. Prerendering is off because read state lives in the browser's `localStorage`.
+
+There is no WebAssembly, and no public API. The pages call the services in `SkeinRss/Services` directly.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `SkeinRss/Components` | Razor pages and layout: `Pages/Stories`, `Pages/Sources`, `Layout/SidebarNav` |
-| `SkeinRss/Reader` | What the UI reads and changes. Turns updates into tiles, applies the browser-side read state |
-| `SkeinRss/Services` | Feed fetching, refresh, story clustering, subscriptions, updates. Shared by the UI and the gRPC API |
-| `SkeinRss/GrpcServices`, `Protos` | gRPC services with JSON transcoding (REST) and gRPC-Web |
-| `SkeinRss/Auth` | OpenID Connect provider (OpenIddict), ASP.NET Core Identity, sign-in pages |
+| `SkeinRss/Components` | Razor pages and layout. `Pages/Stories`, `Pages/Sources`, `Shared/StoryCard`, `Layout/SidebarNav`, `Account/*` |
+| `SkeinRss/Reader` | What the UI reads and changes. Turns updates into story cards and applies the browser-side read state |
+| `SkeinRss/Services` | Feed fetching and refresh, story clustering, subscriptions, updates |
 | `SkeinRss/Data` | EF Core model and migrations (SQLite) |
-| `SkeinRss.Tests` | Unit and integration tests |
+| `SkeinRss.Tests/Components` | bUnit tests of the components and pages |
+| `SkeinRss.Tests/Unit`, `Integration` | Services, clustering, and the sign-in pages over HTTP |
 
-- [Backend and API](docs/api-backend-spec.md): sign-in (OpenID Connect), feed search, subscriptions, cached feeds, composite stories, Docker.
-- [Sample Docker Compose](docs/docker-compose.sample.yml)
+## Story clustering
+
+`StoryClusterer` groups the items of the requested window into stories.
+
+1. `LuceneTermExtractor` turns each title and summary into terms with the [Lucene.NET](https://lucenenet.apache.org/) analyzers: Unicode tokenizing, the language's stop words and its stemmer. The language is guessed per item by counting stop words of English, German, French, Spanish, Italian, Portuguese, Dutch and Russian. English is the default. Chinese, Japanese and Korean are split into pairs of characters. HTML summaries are stripped first.
+2. Each item becomes an L2-normalized TF-IDF vector. Title terms count `Stories:TitleWeight` times (default 3) as much as summary terms.
+3. Items are processed oldest first. An item joins the story whose centroid is most similar (cosine), when that is at least `Stories:SimilarityThreshold`. It only joins when it is within `Stories:MaxHoursGap` of the story, and no item from the same feed is already in it.
+4. The major source (lead) is the item with a preview image, then the fullest summary, then the earliest. The others are newest first, up to `Stories:MaxAlternates`. A card shows three of them and folds the rest into "N more sources".
+
+`Stories:CategoryMode` is `LeadItem` (cluster across all feeds, list the story under the lead's category) or `WithinCategory`.
+
+## Configuration
+
+Set these in `appsettings.json` or as environment variables (`Feeds__CacheTtl`, and so on).
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `ConnectionStrings:Default` | `Data Source=rssfeed.db` | SQLite file. Docker uses `/data/rssfeed.db`. |
+| `Database:MigrateOnStartup` | `true` | Applies EF migrations at startup. |
+| `DataProtection:KeysPath` | unset | Persists the keys that protect the sign-in cookie, so people stay signed in across restarts. Docker uses `/data/keys`. |
+| `Auth:AllowRegistration` | `true` | Shows the create-account page. Turn it off once your accounts exist. |
+| `Auth:MinPasswordLength` | 8 | |
+| `Feeds:CacheTtl` | `00:15:00` | How long fetched feeds count as fresh. |
+| `Feeds:RetentionDays` | 30 | Item retention. |
+| `Feeds:SummaryHtml` | `Strip` | `Strip` stores plain text. `Keep` stores HTML sanitized with an allow-list. |
+| `Feeds:SummaryMaxLength` / `Feeds:SummaryHtmlMaxLength` | 500 / 2000 | Summary limits. |
+| `Feeds:MaxConcurrentRefreshes` | 8 | |
+| `Feeds:MaxResponseBytes` | 5242880 | Largest accepted feed download. |
+| `Feeds:FetchTimeoutSeconds` / `Feeds:MaxRedirects` | 15 / 3 | |
+| `Feeds:MaxItemsPerFeed` / `Feeds:MaxItemsPerResponse` | 100 / 3000 | Item caps. |
+| `Feeds:MaxSubscriptionsPerUser` | 500 | |
+| `Stories:Enabled` | `true` | When false, every item is its own story. |
+| `Stories:SimilarityThreshold` | 0.5 | Lower groups looser variants of a story and risks merging different stories. |
+| `Stories:MaxHoursGap` / `Stories:TitleWeight` / `Stories:MaxAlternates` | 48 / 3 / 10 | |
+| `Stories:CategoryMode` | `LeadItem` | `LeadItem` or `WithinCategory`. |
+
+## Docker image
+
+`.github/workflows/docker.yml` runs the tests, then builds `SkeinRss/Dockerfile` for `linux/amd64` and `linux/arm64`.
+
+- Pull requests: the image is built to check it, and nothing is pushed.
+- Pushes to `main`: published as `ghcr.io/<owner>/skein-rss:latest` and `:sha-<commit>`.
+- Tags `v1.2.3`: also published as `:1.2.3` and `:1.2`.
+
+Each pushed image gets a signed build provenance attestation. The workflow uses the repository's `GITHUB_TOKEN`, so no secret needs to be set up. New packages on ghcr.io start private. To pull without logging in, make the package public under the repository's **Packages** settings.
+
+The container listens on port 8080 and keeps its database and keys in the `/data` volume. Put a TLS proxy in front, and let it pass WebSocket upgrades. See [docs/docker-compose.sample.yml](docs/docker-compose.sample.yml).
+
+## Security notes
+
+- Users supply feed URLs and the server fetches them. `NetworkGuard` checks the resolved address when the socket connects, so private, loopback, link-local (cloud metadata), CGNAT and unique-local addresses are blocked, including through redirects and DNS rebinding. Only `http` and `https` are accepted.
+- Downloads have a timeout, a size limit and a redirect limit. XML is parsed with DTD processing disabled.
+- Feed content is untrusted. Razor encodes it when it is shown, links and images must be `http` or `https`, and in `Keep` mode summaries are sanitized before they are stored.
+- Every query is scoped to the signed-in user's id. One user cannot read, change or remove another user's subscriptions.
+- Sign-in forms use antiforgery tokens, failed sign-ins lock the account after five attempts, and return addresses must be paths on this site.
+- The schema still has the OpenIddict tables from when this app was an OpenID Connect server. They are unused. Dropping them needs a migration.
