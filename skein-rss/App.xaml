@@ -11,7 +11,12 @@
         <ToolkitResources xmlns="using:Uno.Toolkit.UI" />
       </ResourceDictionary.MergedDictionaries>
 
-      <!-- Add resources here -->
+      <!-- Inter for the whole app. Controls read ContentControlThemeFontFamily; plain TextBlocks need the style. -->
+      <FontFamily x:Key="InterFontFamily">ms-appx:///Uno.Fonts.Inter/Fonts/Inter.ttf</FontFamily>
+      <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Uno.Fonts.Inter/Fonts/Inter.ttf</FontFamily>
+      <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource InterFontFamily}" />
+      </Style>
 
     </ResourceDictionary>
   </Application.Resources>

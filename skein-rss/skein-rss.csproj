@@ -67,6 +67,7 @@
   <ItemGroup>
     <PackageReference Include="Grpc.Net.Client" />
     <PackageReference Include="Grpc.Net.Client.Web" />
+    <PackageReference Include="Uno.Fonts.Inter" />
   </ItemGroup>
 
 </Project>
