@@ -1,0 +1,42 @@
+@page "/account/logout"
+@layout AuthLayout
+@attribute [ExcludeFromInteractiveRouting]
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Identity
+@using SkeinRss.Data
+@inject SignInManager<AppUser> SignIn
+@inject NavigationManager Nav
+
+<PageTitle>Sign out - Skein RSS</PageTitle>
+
+<h1>Sign out</h1>
+
+<form method="post" @onsubmit="SignOutAsync" @formname="logout">
+    <AntiforgeryToken />
+    <Button Type="submit" Class="w-full">Sign out</Button>
+</form>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The sign-out link in the app is a plain GET. Browsers label where a request came from (Sec-Fetch-Site),
+        // and a web page cannot forge it. Same-origin and typed-in requests sign out right away. Anything else
+        // has to confirm with the form below, which carries an antiforgery token.
+        if (HttpContext is not null && HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            var site = HttpContext.Request.Headers["Sec-Fetch-Site"].ToString();
+            if (site is "same-origin" or "none")
+            {
+                await SignOutAsync();
+            }
+        }
+    }
+
+    private async Task SignOutAsync()
+    {
+        await SignIn.SignOutAsync();
+        Nav.NavigateTo("account/login", forceLoad: true);
+    }
+}

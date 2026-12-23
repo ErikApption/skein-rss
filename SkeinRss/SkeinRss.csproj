@@ -11,32 +11,20 @@
   <ItemGroup>
     <InternalsVisibleTo Include="SkeinRss.Tests" />
   </ItemGroup>
-  <ItemGroup>
-    <!-- Server-side gRPC code is generated into obj/ at build time. Nothing generated is committed. -->
-    <Protobuf Include="Protos\rssfeed.proto" GrpcServices="Server" ProtoRoot="Protos" AdditionalImportDirs="Protos" />
-  </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Grpc.AspNetCore" />
-    <PackageReference Include="Grpc.AspNetCore.Web" />
-    <PackageReference Include="Grpc.Tools">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
     <PackageReference Include="HtmlSanitizer" />
-    <PackageReference Include="Microsoft.AspNetCore.Grpc.JsonTranscoding" />
-    <PackageReference Include="Microsoft.AspNetCore.Grpc.Swagger" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <!-- Raises a vulnerable transitive version (10.0.2). -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
-    <PackageReference Include="OpenIddict.AspNetCore" />
+    <!-- Only the EF Core model: the schema still has the OpenIddict tables. -->
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
     <PackageReference Include="ShadCn.Blazor.Components" />
-    <PackageReference Include="Swashbuckle.AspNetCore" />
     <PackageReference Include="System.ServiceModel.Syndication" />
   </ItemGroup>
 

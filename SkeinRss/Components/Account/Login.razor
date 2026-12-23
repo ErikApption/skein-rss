@@ -1,0 +1,78 @@
+@page "/account/login"
+@layout AuthLayout
+@attribute [ExcludeFromInteractiveRouting]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.Extensions.Options
+@using SkeinRss.Auth
+@using SkeinRss.Data
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> Users
+@inject NavigationManager Nav
+@inject IOptions<AuthOptions> Auth
+
+<PageTitle>Sign in - Skein RSS</PageTitle>
+
+<h1>Sign in</h1>
+
+@if (error is not null)
+{
+    <p class="error" role="alert">@error</p>
+}
+
+<EditForm Model="Input!" FormName="login" OnValidSubmit="SubmitAsync" method="post">
+    <DataAnnotationsValidator />
+    <label>
+        Email
+        <Input name="Input.Email" Type="email" Value="@Input!.Email" autocomplete="username" required autofocus />
+    </label>
+    <label>
+        Password
+        <Input name="Input.Password" Type="password" autocomplete="current-password" required />
+    </label>
+    <Button Type="submit" Class="w-full">Sign in</Button>
+</EditForm>
+
+@if (Auth.Value.AllowRegistration)
+{
+    <p class="alt">No account? <a href="account/register?returnUrl=@Uri.EscapeDataString(ReturnUrlValue)">Create one</a></p>
+}
+
+@code {
+    private string? error;
+
+    [SupplyParameterFromForm] private LoginModel? Input { get; set; }
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private string ReturnUrlValue => Account.ReturnUrl.OrHome(ReturnUrl);
+
+    private async Task SubmitAsync()
+    {
+        var user = await Users.FindByEmailAsync(Input!.Email.Trim());
+        var result = user is null
+            ? Microsoft.AspNetCore.Identity.SignInResult.Failed
+            : await SignIn.PasswordSignInAsync(user, Input!.Password, isPersistent: true, lockoutOnFailure: true);
+
+        if (result.Succeeded)
+        {
+            // A full page load, so the interactive app starts with the new cookie.
+            Nav.NavigateTo(ReturnUrlValue, forceLoad: true);
+            return;
+        }
+
+        error = result.IsLockedOut
+            ? "This account is temporarily locked. Try again later."
+            : "Wrong email or password.";
+    }
+
+    private sealed class LoginModel
+    {
+        [Required, EmailAddress] public string Email { get; set; } = "";
+
+        [Required, DataType(DataType.Password)] public string Password { get; set; } = "";
+    }
+}

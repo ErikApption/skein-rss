@@ -1,0 +1,87 @@
+@page "/account/register"
+@layout AuthLayout
+@attribute [ExcludeFromInteractiveRouting]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.Extensions.Options
+@using SkeinRss.Auth
+@using SkeinRss.Data
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> Users
+@inject NavigationManager Nav
+@inject IOptions<AuthOptions> Auth
+
+<PageTitle>Create account - Skein RSS</PageTitle>
+
+<h1>Create account</h1>
+
+@if (!Auth.Value.AllowRegistration)
+{
+    <p class="error" role="alert">New accounts are turned off on this server.</p>
+    <p class="alt"><a href="account/login">Back to sign in</a></p>
+}
+else
+{
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+
+    <EditForm Model="Input!" FormName="register" OnValidSubmit="SubmitAsync" method="post">
+        <DataAnnotationsValidator />
+        <label>
+            Email
+            <Input name="Input.Email" Type="email" Value="@Input!.Email" autocomplete="username" required autofocus />
+        </label>
+        <label>
+            Password
+            <Input name="Input.Password" Type="password" autocomplete="new-password" required />
+        </label>
+        <Button Type="submit" Class="w-full">Create account</Button>
+    </EditForm>
+
+    <p class="alt">Already registered? <a href="account/login?returnUrl=@Uri.EscapeDataString(ReturnUrlValue)">Sign in</a></p>
+}
+
+@code {
+    private string? error;
+
+    [SupplyParameterFromForm] private RegisterModel? Input { get; set; }
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string ReturnUrlValue => Account.ReturnUrl.OrHome(ReturnUrl);
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (!Auth.Value.AllowRegistration)
+        {
+            return;
+        }
+
+        var email = Input!.Email.Trim();
+        var user = new AppUser { UserName = email, Email = email };
+        var result = await Users.CreateAsync(user, Input!.Password);
+        if (!result.Succeeded)
+        {
+            error = string.Join(" ", result.Errors.Select(e => e.Description));
+            return;
+        }
+
+        await SignIn.SignInAsync(user, isPersistent: true);
+        Nav.NavigateTo(ReturnUrlValue, forceLoad: true);
+    }
+
+    private sealed class RegisterModel
+    {
+        [Required, EmailAddress] public string Email { get; set; } = "";
+
+        [Required, DataType(DataType.Password)] public string Password { get; set; } = "";
+    }
+}

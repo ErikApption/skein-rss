@@ -28,7 +28,7 @@ public record SubscriptionInfo(
     string CategoryName,
     bool CategoryIsAuto);
 
-/// <summary>Follows, lists, removes and categorizes a user's feeds. Shared by the gRPC API and the web UI.</summary>
+/// <summary>Follows, lists, removes and categorizes a user's feeds. Used by the web UI.</summary>
 public interface ISubscriptionManager
 {
     Task<SubscriptionInfo> AddAsync(string userId, string url, IEnumerable<string> topics, string? title, CancellationToken ct);

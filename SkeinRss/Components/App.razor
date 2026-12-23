@@ -9,10 +9,10 @@
     <link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="_content/ShadCn.Blazor.Theme.Default/theme.css" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
-    <HeadOutlet @rendermode="InteractiveServerNoPrerender" />
+    <HeadOutlet @rendermode="RenderModeForPage" />
 </head>
 <body>
-    <Routes @rendermode="InteractiveServerNoPrerender" />
+    <Routes @rendermode="RenderModeForPage" />
 
     <div id="blazor-error-ui" data-nosnippet>
         Something went wrong.
@@ -25,6 +25,16 @@
 </html>
 
 @code {
-    // Prerendering is off: read state lives in the browser's localStorage, which a prerender cannot reach.
+    // Mixed render modes. Pages marked [ExcludeFromInteractiveRouting] (sign-in, sign-out, errors) are rendered
+    // on the server as plain HTML, with no circuit. Everything else runs on Interactive Server.
+    // Prerendering is off for the interactive pages: the read state lives in the browser's localStorage,
+    // which a prerender cannot reach.
     private static readonly InteractiveServerRenderMode InteractiveServerNoPrerender = new(prerender: false);
+
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    private IComponentRenderMode? RenderModeForPage =>
+        HttpContext.GetEndpoint()?.Metadata.GetMetadata<ExcludeFromInteractiveRoutingAttribute>() is null
+            ? InteractiveServerNoPrerender
+            : null;
 }

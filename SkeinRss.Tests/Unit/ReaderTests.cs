@@ -140,7 +140,7 @@ public class ReaderServiceTests
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() =>
             Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim("sub", "user-1"), new Claim("email", "a@example.com")], "test"))));
+                [new Claim(ClaimTypes.NameIdentifier, "user-1"), new Claim(ClaimTypes.Email, "a@example.com")], "test"))));
     }
 
     /// <summary>An in-memory localStorage, shared by every service provider in one test.</summary>

@@ -31,7 +31,7 @@ public record Updates(
     IReadOnlyList<UpdatesCategory> Categories,
     IReadOnlyList<UpdatesError> Errors);
 
-/// <summary>Cached feed content for every subscription of one user. Shared by the gRPC API and the web UI.</summary>
+/// <summary>Cached feed content for every subscription of one user. Used by the web UI.</summary>
 public interface IUpdatesService
 {
     Task<Updates> GetAsync(string userId, int days, CancellationToken ct);

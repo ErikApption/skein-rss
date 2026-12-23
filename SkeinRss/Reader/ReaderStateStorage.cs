@@ -10,20 +10,18 @@ public sealed class CurrentUser(AuthenticationStateProvider provider)
 {
     public async Task<ClaimsPrincipal> GetPrincipalAsync() => (await provider.GetAuthenticationStateAsync()).User;
 
-    /// <summary>The OpenID Connect subject of the user. The same value the gRPC API uses to scope data.</summary>
+    /// <summary>The Identity id of the user. All subscriptions and categories are scoped by it.</summary>
     public async Task<string> RequireIdAsync()
     {
         var user = await GetPrincipalAsync();
-        return user.FindFirstValue(OpenIddict.Abstractions.OpenIddictConstants.Claims.Subject)
-            ?? user.FindFirstValue(ClaimTypes.NameIdentifier)
+        return user.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? throw new ReaderException("You are not signed in.");
     }
 
     public async Task<string?> GetEmailAsync()
     {
         var user = await GetPrincipalAsync();
-        return user.FindFirstValue(OpenIddict.Abstractions.OpenIddictConstants.Claims.Email)
-            ?? user.FindFirstValue(ClaimTypes.Email)
+        return user.FindFirstValue(ClaimTypes.Email)
             ?? user.Identity?.Name;
     }
 }
