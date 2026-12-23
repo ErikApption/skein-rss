@@ -1,0 +1,137 @@
+using System.Collections.Concurrent;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using SkeinRss.Data;
+using SkeinRss.Options;
+
+namespace SkeinRss.Services.Feeds;
+
+public interface IFeedRefreshService
+{
+    /// <summary>
+    /// Refreshes the feeds whose cache is older than the TTL. Fresh feeds are skipped without a request.
+    /// A failing feed keeps its cached items and records <see cref="Feed.LastError"/>.
+    /// </summary>
+    Task RefreshStaleAsync(IReadOnlyCollection<long> feedIds, CancellationToken ct);
+}
+
+public sealed class FeedRefreshService(
+    IServiceScopeFactory scopes,
+    IFeedFetcher fetcher,
+    IOptions<FeedsOptions> options,
+    TimeProvider time,
+    ILogger<FeedRefreshService> logger) : IFeedRefreshService
+{
+    private readonly FeedsOptions _options = options.Value;
+    private readonly ConcurrentDictionary<long, SemaphoreSlim> _locks = new();
+
+    public async Task RefreshStaleAsync(IReadOnlyCollection<long> feedIds, CancellationToken ct)
+    {
+        var staleBefore = time.GetUtcNow().UtcDateTime - _options.CacheTtl;
+
+        List<long> stale;
+        using (var scope = scopes.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            stale = await db.Feeds
+                .Where(f => feedIds.Contains(f.Id) && (f.LastFetchedUtc == null || f.LastFetchedUtc < staleBefore))
+                .Select(f => f.Id)
+                .ToListAsync(ct);
+        }
+
+        await Parallel.ForEachAsync(
+            stale,
+            new ParallelOptions { MaxDegreeOfParallelism = _options.MaxConcurrentRefreshes, CancellationToken = ct },
+            async (id, token) => await RefreshOneAsync(id, token));
+    }
+
+    private async Task RefreshOneAsync(long feedId, CancellationToken ct)
+    {
+        // One refresh per feed at a time. Concurrent callers wait, then see the fresh cache.
+        var gate = _locks.GetOrAdd(feedId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var feed = await db.Feeds.FindAsync([feedId], ct);
+            if (feed is null)
+            {
+                return;
+            }
+
+            var now = time.GetUtcNow().UtcDateTime;
+            if (feed.LastFetchedUtc is { } last && last >= now - _options.CacheTtl)
+            {
+                return;
+            }
+
+            try
+            {
+                var result = await fetcher.FetchAsync(feed.Url, feed.ETag, feed.LastModified, ct);
+                feed.LastFetchedUtc = now;
+                feed.LastError = null;
+                if (!result.NotModified && result.Feed is { } parsed)
+                {
+                    feed.ETag = result.ETag;
+                    feed.LastModified = result.LastModified;
+                    feed.Title = string.IsNullOrWhiteSpace(feed.Title) ? parsed.Title : feed.Title;
+                    feed.SiteUrl ??= parsed.SiteUrl;
+                    feed.IconUrl ??= parsed.IconUrl;
+                    await UpsertItemsAsync(db, feed, parsed, ct);
+                }
+
+                await db.SaveChangesAsync(ct);
+            }
+            catch (FeedFetchException ex)
+            {
+                // Keep the stale cache. Back off for one TTL so a dead feed is not hammered.
+                logger.LogWarning("Refresh of {Url} failed: {Message}", feed.Url, ex.Message);
+                feed.LastFetchedUtc = now;
+                feed.LastError = ex.Message.Length > 300 ? ex.Message[..300] : ex.Message;
+                await db.SaveChangesAsync(ct);
+            }
+
+            var cutoff = now.AddDays(-_options.RetentionDays);
+            await db.FeedItems.Where(i => i.FeedId == feedId && i.PublishedUtc < cutoff).ExecuteDeleteAsync(ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static async Task UpsertItemsAsync(AppDbContext db, Feed feed, ParsedFeed parsed, CancellationToken ct)
+    {
+        var existing = await db.FeedItems
+            .Where(i => i.FeedId == feed.Id)
+            .ToDictionaryAsync(i => i.Guid, ct);
+
+        foreach (var item in parsed.Items)
+        {
+            if (existing.TryGetValue(item.Guid, out var row))
+            {
+                row.Title = item.Title;
+                row.Link = item.Link;
+                row.Summary = item.Summary;
+                row.SummaryIsHtml = item.SummaryIsHtml;
+                row.Author = item.Author;
+                row.ImageUrl = item.ImageUrl;
+                continue;
+            }
+
+            db.FeedItems.Add(new FeedItem
+            {
+                FeedId = feed.Id,
+                Guid = item.Guid,
+                Title = item.Title,
+                Link = item.Link,
+                Summary = item.Summary,
+                SummaryIsHtml = item.SummaryIsHtml,
+                Author = item.Author,
+                ImageUrl = item.ImageUrl,
+                PublishedUtc = item.PublishedUtc,
+            });
+        }
+    }
+}
