@@ -176,10 +176,11 @@ public class SourcesPageTests : ComponentTests
 
         cut.Find("section[aria-labelledby=find-title] .source-row button").Click();
 
+        // The search that produced the result may still be finishing on the renderer, so the follow can land a moment later.
+        cut.WaitForAssertion(() => Status(cut).Should().Be("Following space.test in News."), Debounce);
         var followed = Reader.Followed.Should().ContainSingle().Subject;
         followed.Url.Should().Be("https://space.test/rss");
         followed.Topics.Should().Equal("space", "science");
-        Status(cut).Should().Be("Following space.test in News.");
         FollowingRows(cut).Should().ContainSingle();
     }
 

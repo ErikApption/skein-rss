@@ -5,6 +5,7 @@
     <File Path="Directory.Build.targets" />
     <File Path="Directory.Packages.props" />
     <File Path="global.json" />
+    <File Path="README.md" />
   </Folder>
   <Project Path="SkeinRss.Tests/SkeinRss.Tests.csproj" />
   <Project Path="SkeinRss/SkeinRss.csproj" />
