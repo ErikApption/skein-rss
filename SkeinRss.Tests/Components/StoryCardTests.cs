@@ -7,11 +7,12 @@ namespace SkeinRss.Tests.Components;
 public class StoryCardTests : ComponentTests
 {
     private IRenderedComponent<StoryCard> Render(
-        StoryTile tile, Action<StoryTile>? onOpen = null, Action<StoryTile>? onToggle = null) =>
+        StoryTile tile, Action<StoryTile>? onOpen = null, Action<StoryTile>? onToggle = null, Action<StoryTile>? onMarkRead = null) =>
         Ctx.Render<StoryCard>(p => p
             .Add(c => c.Tile, tile)
             .Add(c => c.OnOpen, onOpen ?? (_ => { }))
-            .Add(c => c.OnToggleReadLater, onToggle ?? (_ => { })));
+            .Add(c => c.OnToggleReadLater, onToggle ?? (_ => { }))
+            .Add(c => c.OnMarkRead, onMarkRead ?? (_ => { })));
 
     // ---- The major source ----
 
@@ -220,4 +221,24 @@ public class StoryCardTests : ComponentTests
     [Test]
     public void Without_an_accent_color_the_source_line_has_no_style() =>
         Render(Make.Tile()).Find(".tile-source").HasAttribute("style").Should().BeFalse();
+
+    [Test]
+    public void Mark_as_read_sits_next_to_save_for_later_and_raises_its_event()
+    {
+        var tile = Make.Tile();
+        var marked = new List<StoryTile>();
+        var opened = new List<StoryTile>();
+        var cut = Render(tile, onOpen: opened.Add, onMarkRead: marked.Add);
+        var buttons = cut.FindAll(".tile-actions button").Select(b => b.TextContent.Trim()).ToList();
+        buttons.Should().Equal("Save for later", "Mark as read");
+
+        cut.Find(".tile-actions button.mark-read").Click();
+
+        marked.Should().ContainSingle().Which.Should().BeSameAs(tile);
+        opened.Should().BeEmpty("marking read is not opening");
+    }
+
+    [Test]
+    public void A_read_story_has_no_mark_as_read_button() =>
+        Render(Make.Tile(isRead: true)).FindAll(".tile-actions button.mark-read").Should().BeEmpty();
 }

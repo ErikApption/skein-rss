@@ -86,7 +86,7 @@
                 {
                     <h2 class="date-header">@tile.DateHeader</h2>
                 }
-                <StoryCard Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" />
+                <StoryCard Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" OnMarkRead="MarkReadAsync" />
             }
         </div>
 
@@ -130,7 +130,26 @@
             _ => "Nothing here yet. Follow some sources to fill this page.",
         };
 
-    protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        Reader.StoriesChanged += OnStoriesChanged;
+    }
+
+    /// <summary>
+    /// The server stored new items. Reload in place: same page, same search, same number of stories shown.
+    /// Saved and recent lists are snapshots in the browser, so they do not change.
+    /// </summary>
+    private void OnStoriesChanged() =>
+        _ = InvokeAsync(async () =>
+        {
+            if (tiles is null || error is not null || selection.Kind is SelectionKind.ReadLater or SelectionKind.Recent)
+            {
+                return;
+            }
+            await LoadAsync();
+            StateHasChanged();
+        });
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -292,6 +311,12 @@
         Replace(tile, tile with { IsRead = true });
     }
 
+    private async Task MarkReadAsync(StoryTile tile)
+    {
+        await Reader.MarkReadWithoutOpeningAsync(tile);
+        Replace(tile, tile with { IsRead = true });
+    }
+
     private async Task ToggleReadLaterAsync(StoryTile tile)
     {
         var saved = await Reader.ToggleReadLaterAsync(tile);
@@ -318,6 +343,7 @@
     public void Dispose()
     {
         Nav.LocationChanged -= OnLocationChanged;
+        Reader.StoriesChanged -= OnStoriesChanged;
         cts?.Cancel();
         cts?.Dispose();
     }

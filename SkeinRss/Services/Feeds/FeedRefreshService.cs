@@ -20,6 +20,7 @@ public sealed class FeedRefreshService(
     IServiceScopeFactory scopes,
     IFeedFetcher fetcher,
     IAccentColorService accents,
+    IFeedUpdateNotifier notifier,
     IOptions<FeedsOptions> options,
     TimeProvider time,
     ILogger<FeedRefreshService> logger) : IFeedRefreshService
@@ -43,15 +44,26 @@ public sealed class FeedRefreshService(
                 .ToListAsync(ct);
         }
 
+        var updated = new ConcurrentBag<long>();
         await Parallel.ForEachAsync(
             stale,
             new ParallelOptions { MaxDegreeOfParallelism = _options.MaxConcurrentRefreshes, CancellationToken = ct },
-            async (id, token) => await RefreshOneAsync(id, token));
+            async (id, token) =>
+            {
+                if (await RefreshOneAsync(id, token))
+                {
+                    updated.Add(id);
+                }
+            });
         await UpdateAccentsAsync(feedIds, ct);
+        // After the accents, so listeners that reload see the colors too.
+        notifier.Notify([.. updated]);
     }
 
-    private async Task RefreshOneAsync(long feedId, CancellationToken ct)
+    /// <summary>Returns true when the feed got new items.</summary>
+    private async Task<bool> RefreshOneAsync(long feedId, CancellationToken ct)
     {
+        var added = 0;
         // One refresh per feed at a time. Concurrent callers wait, then see the fresh cache.
         var gate = _locks.GetOrAdd(feedId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
@@ -62,13 +74,13 @@ public sealed class FeedRefreshService(
             var feed = await db.Feeds.FindAsync([feedId], ct);
             if (feed is null)
             {
-                return;
+                return false;
             }
 
             var now = time.GetUtcNow().UtcDateTime;
             if (feed.LastFetchedUtc is { } last && last >= now - _options.CacheTtl)
             {
-                return;
+                return false;
             }
 
             try
@@ -83,7 +95,7 @@ public sealed class FeedRefreshService(
                     feed.Title = string.IsNullOrWhiteSpace(feed.Title) ? parsed.Title : feed.Title;
                     feed.SiteUrl ??= parsed.SiteUrl;
                     feed.IconUrl ??= parsed.IconUrl;
-                    await UpsertItemsAsync(db, feed, parsed, ct);
+                    added = await UpsertItemsAsync(db, feed, parsed, ct);
                 }
 
                 await db.SaveChangesAsync(ct);
@@ -104,6 +116,7 @@ public sealed class FeedRefreshService(
         {
             gate.Release();
         }
+        return added > 0;
     }
 
     /// <summary>
@@ -146,8 +159,10 @@ public sealed class FeedRefreshService(
         }
         await db.SaveChangesAsync(ct);
     }
-    private static async Task UpsertItemsAsync(AppDbContext db, Feed feed, ParsedFeed parsed, CancellationToken ct)
+    /// <summary>Returns how many items are new.</summary>
+    private static async Task<int> UpsertItemsAsync(AppDbContext db, Feed feed, ParsedFeed parsed, CancellationToken ct)
     {
+        var added = 0;
         var existing = await db.FeedItems
             .Where(i => i.FeedId == feed.Id)
             .ToDictionaryAsync(i => i.Guid, ct);
@@ -177,6 +192,8 @@ public sealed class FeedRefreshService(
                 ImageUrl = item.ImageUrl,
                 PublishedUtc = item.PublishedUtc,
             });
+            added++;
         }
+        return added;
     }
 }

@@ -267,7 +267,7 @@ public class StoriesPageTests : ComponentTests
         Reader.TileSource = (_, _) => [Make.Tile(1, "Keep", isSaved: true), Make.Tile(2, "Drop", isSaved: true)];
         var cut = Render("/read-later");
 
-        cut.FindAll(".tile-actions button")[1].Click();
+        cut.FindAll(".tile")[1].QuerySelector(".tile-actions button")!.Click();
 
         Titles(cut).Should().Equal("Keep");
     }
@@ -388,5 +388,57 @@ public class StoriesPageTests : ComponentTests
         Ctx.Services.Configure<SkeinRss.Options.DiagnosticsOptions>(o => o.Enabled = true);
         var link = Render().Find("a[href='diagnostics/items.json']");
         link.HasAttribute("download").Should().BeTrue();
+    }
+
+    [Test]
+    public void New_items_on_the_server_show_up_without_a_reload()
+    {
+        var stories = new List<StoryTile> { Make.Tile(1, "Old story") };
+        Reader.TileSource = (_, _) => [.. stories];
+        var cut = Render();
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Old story"));
+
+        stories.Insert(0, Make.Tile(2, "New story"));
+        Reader.RaiseStoriesChanged();
+
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("New story", "Old story"));
+    }
+
+    [Test]
+    public void A_live_update_keeps_the_search_and_the_stories_shown()
+    {
+        Reader.TileSource = (_, q) => [.. Enumerable.Range(1, 60).Select(i => Make.Tile(i, $"Story {i}"))];
+        var cut = Render();
+        Type(cut, "input[type=search]", "Story");
+        cut.WaitForElement(".more button").Click();
+        Reader.RaiseStoriesChanged();
+        cut.WaitForAssertion(() => Reader.TileRequests.Last().Query.Should().Be("Story"));
+        cut.WaitForAssertion(() => Titles(cut).Should().HaveCount(60));
+    }
+
+    [Test]
+    public void Saved_lists_do_not_reload_on_server_updates()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile()];
+        var cut = Render("/read-later");
+        cut.WaitForElement(".tile");
+        var before = Reader.TileRequests.Count;
+        Reader.RaiseStoriesChanged();
+        Reader.TileRequests.Should().HaveCount(before);
+    }
+
+    [Test]
+    public void Mark_as_read_dims_the_story_without_opening_it()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "First"), Make.Tile(2, "Second")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.FindAll(".tile")[1].QuerySelector("button.mark-read")!.Click();
+
+        cut.WaitForAssertion(() => cut.FindAll(".tile")[1].ClassList.Should().Contain("read"));
+        cut.FindAll(".tile")[0].ClassList.Should().NotContain("read");
+        Reader.MarkedReadUnopened.Should().ContainSingle().Which.Id.Should().Be(2);
+        Reader.MarkedRead.Should().BeEmpty();
+        cut.FindAll(".tile")[1].QuerySelector("button.mark-read").Should().BeNull();
     }
 }

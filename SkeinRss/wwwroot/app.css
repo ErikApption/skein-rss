@@ -320,7 +320,7 @@ a { color: inherit; }
 }
 
 a.cluster-item:hover .cluster-headline { text-decoration: underline; text-underline-offset: 3px; }
-.tile-actions { margin: .1rem 0 0 -.65rem; }
+.tile-actions { display: flex; flex-wrap: wrap; margin: .1rem 0 0 -.65rem; }
 .tile-actions button { height: 1.9rem; font-size: .8125rem; }
 
 .source-icon {

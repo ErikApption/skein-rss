@@ -39,6 +39,11 @@ public class FeedsOptions
 
     /// <summary>How long fetched feed content is considered fresh.</summary>
     public TimeSpan CacheTtl { get; set; } = TimeSpan.FromMinutes(15);
+    /// <summary>
+    /// How often the server checks all followed feeds for staleness and refreshes them, so open pages get new
+    /// items live. Zero or negative turns background refresh off; feeds then refresh only when a page loads.
+    /// </summary>
+    public TimeSpan BackgroundRefreshInterval { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>Items older than this are purged.</summary>
     public int RetentionDays { get; set; } = 30;

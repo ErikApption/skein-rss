@@ -59,6 +59,12 @@
             <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" OnClick="ToggleReadLaterAsync">
                 <Icon Name="bookmark" />@(Tile.IsReadLater ? "Saved" : "Save for later")
             </Button>
+            @if (!Tile.IsRead)
+            {
+                <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" Class="mark-read" OnClick="MarkReadAsync">
+                    <Icon Name="check" />Mark as read
+                </Button>
+            }
         </div>
     </div>
 </article>
@@ -79,7 +85,11 @@
 
     [Parameter] public EventCallback<StoryTile> OnToggleReadLater { get; set; }
 
+    /// <summary>Raised by "Mark as read": the story counts as read without being opened.</summary>
+    [Parameter] public EventCallback<StoryTile> OnMarkRead { get; set; }
+
     private Task OpenAsync() => OnOpen.InvokeAsync(Tile);
 
     private Task ToggleReadLaterAsync() => OnToggleReadLater.InvokeAsync(Tile);
+    private Task MarkReadAsync() => OnMarkRead.InvokeAsync(Tile);
 }

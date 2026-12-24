@@ -17,6 +17,12 @@ public interface IReaderService
     /// <summary>Raised after following, unfollowing or recategorizing, so the sidebar can reload.</summary>
     event Action? SourcesChanged;
 
+    /// <summary>
+    /// Raised when the server stored new items for a feed the user follows. The cached updates are already
+    /// dropped, so the next read shows them. Raised on a background thread.
+    /// </summary>
+    event Action? StoriesChanged;
+
     Task<IReadOnlyList<SidebarItem>> GetSidebarAsync(CancellationToken ct);
     Task<IReadOnlyList<StoryTile>> GetTilesAsync(Selection selection, string query, CancellationToken ct);
 
@@ -27,6 +33,9 @@ public interface IReaderService
     void Invalidate();
 
     Task MarkReadAsync(StoryTile tile);
+
+    /// <summary>Marks a story read without opening it. It does not join the recently read list.</summary>
+    Task MarkReadWithoutOpeningAsync(StoryTile tile);
     Task<bool> ToggleReadLaterAsync(StoryTile tile);
     Task MarkAllReadAsync(Selection selection, string query, CancellationToken ct);
 
@@ -41,7 +50,8 @@ public sealed partial class ReaderService(
     IServiceScopeFactory scopes,
     CurrentUser user,
     ReaderStateStorage storage,
-    TimeProvider time) : IReaderService
+    IFeedUpdateNotifier notifier,
+    TimeProvider time) : IReaderService, IDisposable
 {
     /// <summary>
     /// Every list is cut from one load of this many days, so Today, categories and feeds always show the same
@@ -59,6 +69,11 @@ public sealed partial class ReaderService(
     private (Task<ReaderUpdates> Task, DateTimeOffset Started) _cache;
 
     public event Action? SourcesChanged;
+    public event Action? StoriesChanged;
+
+    /// <summary>The feeds of the last load. Updates to other feeds are not this user's business.</summary>
+    private HashSet<long> _feedIds = [];
+    private bool _listening;
 
     private ReaderState State => storage.State;
 
@@ -140,6 +155,13 @@ public sealed partial class ReaderService(
     {
         await storage.EnsureLoadedAsync();
         State.MarkRead(ToSaved(tile));
+        await storage.SaveAsync();
+    }
+
+    public async Task MarkReadWithoutOpeningAsync(StoryTile tile)
+    {
+        await storage.EnsureLoadedAsync();
+        State.MarkRead([tile.Id]);
         await storage.SaveAsync();
     }
 
@@ -284,9 +306,47 @@ public sealed partial class ReaderService(
     private async Task<ReaderUpdates> LoadAsync()
     {
         var userId = await user.RequireIdAsync();
+        lock (_gate)
+        {
+            if (!_listening)
+            {
+                notifier.FeedsUpdated += OnFeedsUpdated;
+                _listening = true;
+            }
+        }
         await using var scope = scopes.CreateAsyncScope();
         var updates = await scope.ServiceProvider.GetRequiredService<IUpdatesService>().GetAsync(userId, WindowDays, CancellationToken.None);
+        lock (_gate)
+        {
+            _feedIds = [.. updates.Feeds.Select(f => f.FeedId)];
+        }
         return ToResult(updates);
+    }
+
+    private void OnFeedsUpdated(IReadOnlyCollection<long> feedIds)
+    {
+        lock (_gate)
+        {
+            // A load still running reads the items after the refresh that raised this, so it has them already.
+            if (_cache.Task is { IsCompleted: false } || !feedIds.Any(_feedIds.Contains))
+            {
+                return;
+            }
+            _cache = default;
+        }
+        StoriesChanged?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_listening)
+            {
+                notifier.FeedsUpdated -= OnFeedsUpdated;
+                _listening = false;
+            }
+        }
     }
 
     private ReaderUpdates ToResult(Updates updates)

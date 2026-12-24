@@ -6,7 +6,7 @@ using SkeinRss.Services.Stories;
 
 namespace SkeinRss.Services.Feeds;
 
-public record UpdatesFeed(long SubscriptionId, string Title, string FeedUrl, string SiteUrl, string IconUrl, long CategoryId, string CategoryName, string? AccentColor = null);
+public record UpdatesFeed(long SubscriptionId, string Title, string FeedUrl, string SiteUrl, string IconUrl, long CategoryId, string CategoryName, string? AccentColor = null, long FeedId = 0);
 
 public record UpdatesItem(
     long ItemId,
@@ -110,7 +110,8 @@ public sealed class UpdatesService(
                 s.Feed.IconUrl ?? "",
                 s.CategoryId,
                 s.Category!.Name,
-                s.Feed.AccentColor));
+                s.Feed.AccentColor,
+                s.FeedId));
 
             if (errorsByFeed.TryGetValue(s.FeedId, out var message))
             {

@@ -6,6 +6,8 @@ namespace SkeinRss.Tests.Components;
 public sealed class FakeReader : IReaderService
 {
     public event Action? SourcesChanged;
+    public event Action? StoriesChanged;
+    public void RaiseStoriesChanged() => StoriesChanged?.Invoke();
 
     // ---- Reading ----
     public IReadOnlyList<SidebarItem> Sidebar { get; set; } = [];
@@ -22,6 +24,12 @@ public sealed class FakeReader : IReaderService
     public int Invalidations { get; private set; }
     public List<StoryTile> MarkedRead { get; } = [];
     public List<StoryTile> Toggled { get; } = [];
+    public List<StoryTile> MarkedReadUnopened { get; } = [];
+    public Task MarkReadWithoutOpeningAsync(StoryTile tile)
+    {
+        MarkedReadUnopened.Add(tile);
+        return Task.CompletedTask;
+    }
     public List<(Selection Selection, string Query)> MarkAllCalls { get; } = [];
     public bool SaveResult { get; set; } = true;
 

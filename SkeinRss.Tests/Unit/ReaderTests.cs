@@ -198,7 +198,7 @@ public class ReaderServiceTests
         new(id, sub, title, link ?? $"https://example.com/{id}", summary, html, "", "", published.UtcDateTime);
 
     private static UpdatesFeed Feed(long id, string title, long category, string categoryName) =>
-        new(id, title, $"https://{title.Replace(' ', '-')}.example/rss", "", $"https://{title.Replace(' ', '-')}.example/icon.png", category, categoryName);
+        new(id, title, $"https://{title.Replace(' ', '-')}.example/rss", "", $"https://{title.Replace(' ', '-')}.example/icon.png", category, categoryName, FeedId: 1000 + id);
 
     /// <summary>Two feeds in two categories. The Tech lead has an alternate from the News feed.</summary>
     private static Updates Sample() => new(
@@ -225,6 +225,7 @@ public class ReaderServiceTests
         public required FakeBrowser Browser { get; init; }
         public required ServiceProvider Provider { get; init; }
         public IReaderService Reader => Provider.GetRequiredService<IReaderService>();
+        public IFeedUpdateNotifier Notifier => Provider.GetRequiredService<IFeedUpdateNotifier>();
     }
 
     private static Harness Create(FakeBrowser? browser = null, FakeUpdates? updates = null)
@@ -236,6 +237,8 @@ public class ReaderServiceTests
         services.AddSingleton<IJSRuntime>(browser);
         services.AddSingleton<AuthenticationStateProvider>(new FakeAuth());
         services.AddSingleton<TimeProvider>(new FixedTime());
+        services.AddLogging();
+        services.AddSingleton<IFeedUpdateNotifier, FeedUpdateNotifier>();
         services.AddReader();
         return new Harness { Updates = updates, Browser = browser, Provider = services.BuildServiceProvider() };
     }
@@ -539,5 +542,66 @@ public class ReaderServiceTests
         var again = (await second.Reader.GetTilesAsync(Selection.Today, "", default))[0];
         again.IsRead.Should().BeTrue();
         again.IsReadLater.Should().BeTrue();
+    }
+
+    // ---- Live updates ----
+
+    [Test]
+    public async Task New_items_in_a_followed_feed_drop_the_cache_and_tell_the_page()
+    {
+        var h = Create();
+        var raised = 0;
+        h.Reader.StoriesChanged += () => raised++;
+        await h.Reader.GetTilesAsync(Selection.Today, "", default);
+
+        h.Notifier.Notify([1001]);
+
+        raised.Should().Be(1);
+        await h.Reader.GetTilesAsync(Selection.Today, "", default);
+        h.Updates.Calls.Should().Be(2, "the next read asks the server again");
+    }
+
+    [Test]
+    public async Task New_items_in_feeds_the_user_does_not_follow_are_ignored()
+    {
+        var h = Create();
+        var raised = 0;
+        h.Reader.StoriesChanged += () => raised++;
+        await h.Reader.GetTilesAsync(Selection.Today, "", default);
+
+        h.Notifier.Notify([9999]);
+
+        raised.Should().Be(0);
+        await h.Reader.GetTilesAsync(Selection.Today, "", default);
+        h.Updates.Calls.Should().Be(1);
+    }
+
+    [Test]
+    public async Task A_closed_circuit_stops_listening()
+    {
+        var h = Create();
+        var raised = 0;
+        using (var scope = h.Provider.CreateScope())
+        {
+            var reader = scope.ServiceProvider.GetRequiredService<IReaderService>();
+            reader.StoriesChanged += () => raised++;
+            await reader.GetTilesAsync(Selection.Today, "", default);
+        }
+
+        h.Notifier.Notify([1001]);
+
+        raised.Should().Be(0);
+    }
+
+    [Test]
+    public async Task Marking_read_without_opening_keeps_it_out_of_recently_read()
+    {
+        var h = Create();
+        var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default))[0];
+
+        await h.Reader.MarkReadWithoutOpeningAsync(tile);
+
+        (await h.Reader.GetTilesAsync(Selection.Today, "", default))[0].IsRead.Should().BeTrue();
+        (await h.Reader.GetTilesAsync(Kind(SelectionKind.Recent), "", default)).Should().BeEmpty();
     }
 }

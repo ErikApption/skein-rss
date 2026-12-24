@@ -205,4 +205,38 @@ public class ServiceTests
         var updates = await GetUpdates(user);
         updates.Feeds.Single().AccentColor.Should().Be(FakeAccentColorService.Color);
     }
+
+    [Test]
+    public async Task A_refresh_with_new_items_notifies_listeners_once_and_only_then()
+    {
+        var notifier = _factory.Services.GetRequiredService<IFeedUpdateNotifier>();
+        var heard = new List<IReadOnlyCollection<long>>();
+        notifier.FeedsUpdated += ids => heard.Add(ids);
+        _factory.Fetcher.Set("http://tech.test/rss", Feed("Tech Review", ("a", "First", "One", 5, null)));
+        var user = await _factory.CreateUserAsync();
+        await Add(user, "http://tech.test/rss");
+        var feedId = (await GetUpdates(user)).Feeds.Single().FeedId;
+        heard.Clear();
+
+        // Nothing new: a forced refresh of the same content stays quiet.
+        await ExpireAsync();
+        await GetUpdates(user);
+        heard.Should().BeEmpty();
+
+        _factory.Fetcher.Set("http://tech.test/rss", Feed("Tech Review", ("a", "First", "One", 5, null), ("b", "Second", "Two", 1, null)));
+        await ExpireAsync();
+        await GetUpdates(user);
+        heard.Should().ContainSingle().Which.Should().Equal(feedId);
+    }
+
+    private async Task ExpireAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SkeinRss.Data.AppDbContext>();
+        foreach (var feed in db.Feeds)
+        {
+            feed.LastFetchedUtc = DateTime.UtcNow.AddDays(-1);
+        }
+        await db.SaveChangesAsync();
+    }
 }
