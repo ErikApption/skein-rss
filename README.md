@@ -1,7 +1,11 @@
 # Skein RSS
 A self-hosted web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
 
-Hosted readers such as [Feedly](https://feedly.com/) and [Inoreader](https://www.inoreader.com/) limit the number of feeds you can follow on their free plans and charge a subscription for more. Skein RSS has no plans, tiers or paywalls. You run it on your own machine or server, and your feeds and accounts stay in your own database.
+Unlike online rss readers, Skein RSS doesn't limit the number of feeds you can follow on their free plans and charge a subscription for more. Skein RSS has no plans, tiers or paywalls. You run it on your own machine or server, and your feeds and accounts stay in your own database.
+
+I decided to build this reader because:
+- Loved the clustered RSS items from [SmartLauncher](https://www.smartlauncher.net/) on Android - same stories from multiple sources become a single item
+- Online RSS readers do not clusters and do require another subscription to track multiple feeds
 
 ## Features
 - **Clustered items.** The same news from several feeds appears as one card (see [Clustered items](#clustered-items)).
