@@ -1,5 +1,5 @@
 # Skein RSS
-A self-hosted web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
+A self-hosted Open Source web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
 
 <img width="1190" height="965" alt="image" src="https://github.com/user-attachments/assets/989d30d8-2531-40db-9108-b4e289a1dd94" />
 
@@ -9,8 +9,8 @@ Unlike online rss readers, Skein RSS doesn't limit the number of feeds you can f
 
 I decided to build this reader because:
 - Loved the clustered RSS items from [SmartLauncher](https://www.smartlauncher.net/) on Android - same stories from multiple sources become a single item
-- Online RSS readers do not clusters
-- Online RSS require another subscription to track multiple feeds
+- Online RSS readers do not cluster stories
+- Online RSS readers require another subscription to track multiple feeds
 
 ## Features
 - **Clustered items.** The same news from several feeds appears as one card (see [Clustered items](#clustered-items)).
