@@ -9,6 +9,7 @@
 @inject IReaderService Reader
 @inject NavigationManager Nav
 @inject IJSRuntime Js
+@inject Microsoft.Extensions.Options.IOptions<SkeinRss.Options.DiagnosticsOptions> Diagnostics
 
 <PageTitle>@selection.Title - Skein RSS</PageTitle>
 
@@ -23,6 +24,14 @@
                 title="@(grid ? "List view" : "Tile view")" aria-pressed="@(grid ? "true" : "false")" OnClick="ToggleViewAsync">
             <Icon Name="@(grid ? "list" : "layout-grid")" />
         </Button>
+        @if (Diagnostics.Value.Enabled)
+        {
+            @* A plain download link: the browser fetches the file with the sign-in cookie, outside the circuit. *@
+            <a class="icon-link" href="diagnostics/items.json" download data-enhance-nav="false"
+               aria-label="Download items as JSON (diagnostics)" title="Download items as JSON (diagnostics)">
+                <Icon Name="download" />
+            </a>
+        }
         <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" aria-label="Mark all as read" title="Mark all as read"
                 OnClick="MarkAllReadAsync">
             <Icon Name="check-check" />

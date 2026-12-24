@@ -21,6 +21,7 @@ services:
       Feeds__SummaryHtml: "Strip"          # Strip | Keep (sanitized HTML)
       Stories__SimilarityThreshold: "0.3"  # lower groups looser variants of a story
       Stories__CategoryMode: "LeadItem"    # LeadItem | WithinCategory
+      Diagnostics__Enabled: "false"        # true adds a JSON download of items and story grouping
     volumes:
       - skein-data:/data                   # SQLite database and the keys that protect sign-in cookies
     healthcheck:

@@ -7,10 +7,12 @@ using SkeinRss.Components;
 using SkeinRss.Data;
 using SkeinRss.Options;
 using SkeinRss.Reader;
+using SkeinRss.Services.Diagnostics;
 using SkeinRss.Services.Feeds;
 using SkeinRss.Services.Search;
 using SkeinRss.Services.Stories;
 using System.Net;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -19,6 +21,7 @@ var config = builder.Configuration;
 builder.Services.Configure<FeedsOptions>(config.GetSection(FeedsOptions.SectionName));
 builder.Services.Configure<StoriesOptions>(config.GetSection(StoriesOptions.SectionName));
 builder.Services.Configure<AuthOptions>(config.GetSection(AuthOptions.SectionName));
+builder.Services.Configure<DiagnosticsOptions>(config.GetSection(DiagnosticsOptions.SectionName));
 var auth = config.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
 
 // --- Database ------------------------------------------------------------------------------
@@ -81,6 +84,7 @@ builder.Services.AddSingleton<IAccentColorService, AccentColorService>();
 builder.Services.AddSingleton<IFeedRefreshService, FeedRefreshService>();
 builder.Services.AddScoped<IUpdatesService, UpdatesService>();
 builder.Services.AddScoped<ISubscriptionManager, SubscriptionManager>();
+builder.Services.AddScoped<IItemsExporter, ItemsExporter>();
 
 var feeds = config.GetSection(FeedsOptions.SectionName).Get<FeedsOptions>() ?? new FeedsOptions();
 builder.Services
@@ -132,6 +136,25 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+// Diagnostics: the signed-in user's cached items and their story grouping as JSON. Only mapped when enabled.
+if (config.GetValue<bool>($"{DiagnosticsOptions.SectionName}:{nameof(DiagnosticsOptions.Enabled)}"))
+{
+    app.MapGet("/diagnostics/items.json", async (HttpContext http, IItemsExporter exporter, TimeProvider time, int? days, CancellationToken ct) =>
+    {
+        var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null)
+        {
+            return Results.Unauthorized();
+        }
+        var export = await exporter.ExportAsync(userId, days ?? 7, ct);
+        http.Response.Headers.CacheControl = "no-store";
+        var name = $"skein-items-{time.GetUtcNow():yyyyMMdd-HHmmss}.json";
+        return Results.File(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(export, ItemsExporter.Json),
+            "application/json",
+            name);
+    }).RequireAuthorization();
+}
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 await app.RunAsync();

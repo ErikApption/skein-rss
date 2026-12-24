@@ -200,6 +200,17 @@ a { color: inherit; }
 }
 
 .page-header .search { width: 220px; margin-right: .5rem; }
+/* A link that looks like the ghost icon buttons next to it. */
+.icon-link {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  border-radius: calc(var(--radius) - 2px);
+}
+.icon-link:hover { background: hsl(var(--accent)); }
+.icon-link:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 
 .notice { margin: 0 0 .5rem; font-size: .8rem; color: #b54708; }
 .dark .notice { color: #fdb022; }

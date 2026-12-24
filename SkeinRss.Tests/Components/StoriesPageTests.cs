@@ -1,5 +1,6 @@
 using Bunit;
 using SkeinRss.Components.Pages;
+using Microsoft.Extensions.DependencyInjection;
 using SkeinRss.Reader;
 
 namespace SkeinRss.Tests.Components;
@@ -372,5 +373,20 @@ public class StoriesPageTests : ComponentTests
         cut.Find(".stories").ClassList.Should().Contain("grid");
         cut.Find("button[aria-label='List view']").Click();
         cut.Find(".stories").ClassList.Should().NotContain("grid");
+    }
+
+    [Test]
+    public void The_diagnostics_download_is_hidden_by_default()
+    {
+        var cut = Render();
+        cut.FindAll("a[href='diagnostics/items.json']").Should().BeEmpty();
+    }
+
+    [Test]
+    public void The_diagnostics_download_shows_when_enabled()
+    {
+        Ctx.Services.Configure<SkeinRss.Options.DiagnosticsOptions>(o => o.Enabled = true);
+        var link = Render().Find("a[href='diagnostics/items.json']");
+        link.HasAttribute("download").Should().BeTrue();
     }
 }

@@ -57,7 +57,7 @@ public class FakeSearchProvider : IFeedSearchProvider
 }
 
 /// <summary>The whole web app on an in-memory server, with a temporary database and fake feeds.</summary>
-public class AppFactory(bool allowRegistration = true) : WebApplicationFactory<Program>
+public class AppFactory(bool allowRegistration = true, bool diagnostics = false) : WebApplicationFactory<Program>
 {
     public const string Password = "Passw0rd!x";
 
@@ -71,6 +71,7 @@ public class AppFactory(bool allowRegistration = true) : WebApplicationFactory<P
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath};Pooling=False");
         builder.UseSetting("Auth:AllowRegistration", allowRegistration ? "true" : "false");
+        builder.UseSetting("Diagnostics:Enabled", diagnostics ? "true" : "false");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IFeedFetcher>();
