@@ -1,25 +1,35 @@
 # Skein RSS
+A self-hosted web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
 
-A web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
+Hosted readers such as [Feedly](https://feedly.com/) and [Inoreader](https://www.inoreader.com/) limit the number of feeds you can follow on their free plans and charge a subscription for more. Skein RSS has no plans, tiers or paywalls. You run it on your own machine or server, and your feeds and accounts stay in your own database.
 
-- Today, All, categories and single feeds. The same news from several feeds is one card: the major source on top with its icon, preview and summary, the other sources listed below it with their icon, name and headline.
+## Features
+- **Clustered items.** The same news from several feeds appears as one card (see [Clustered items](#clustered-items)).
+- **No plan limits.** Follow as many feeds as you like. The only cap is `Feeds:MaxSubscriptionsPerUser`, a safety setting you control (default 500).
+- **Self-hosted, no subscription.** Run it with `dotnet run` or Docker. There is no account with a vendor and nothing to pay for.
+- Today, All, categories and single feeds.
 - Search, mark all read, save for later, recently read, light and dark theme.
 - Follow sources by searching Feedly's public index or by feed or site address, and move them between categories.
 - Inter, self-hosted.
 
 Read, saved and recently read lists are kept in the browser (`localStorage`), per account. The database has no table for them, so they do not follow you to another browser.
 
-## Run
+## Clustered items
+When several outlets cover the same event, a plain feed reader shows you the same story once per outlet. Skein RSS groups those items into a single card:
+- The **major source** is on top, with its icon, preview image and summary.
+- The **other sources** are listed below it with their icon, name and headline. A card shows three of them and folds the rest into "N more sources".
+- Each feed contributes at most one item to a card, so a feed that posts twice about a topic does not crowd out other sources.
 
+Grouping is done locally on your server by comparing titles and summaries. No external service is called. See [Story clustering](#story-clustering) for how it works and how to tune it.
+
+## Run
 ```
 dotnet run --project SkeinRss      # http://localhost:5180 (https://localhost:7180)
 dotnet test
 ```
-
 Open the address, choose **Create one** on the sign-in page, then use **Follow sources**.
 
 With Docker: `docker compose up --build`, then open http://localhost:8080.
-
 ## How it renders
 
 The app uses the mixed render modes of a Blazor Web App (`Components/App.razor`).
@@ -27,7 +37,6 @@ The app uses the mixed render modes of a Blazor Web App (`Components/App.razor`)
 - **Static server-side rendering** for sign-in, create account, sign-out and the error page (`Components/Account`). These are plain HTML forms with antiforgery tokens, with no WebSocket, so the sign-in cookie can be set on the response.
 - **Interactive Server** for the reader. Pages run on the server and update the browser over a WebSocket. Prerendering is off because read state lives in the browser's `localStorage`.
 
-There is no WebAssembly, and no public API. The pages call the services in `SkeinRss/Services` directly.
 
 ## Layout
 
@@ -95,4 +104,3 @@ The container listens on port 8080 and keeps its database and keys in the `/data
 - Feed content is untrusted. Razor encodes it when it is shown, links and images must be `http` or `https`, and in `Keep` mode summaries are sanitized before they are stored.
 - Every query is scoped to the signed-in user's id. One user cannot read, change or remove another user's subscriptions.
 - Sign-in forms use antiforgery tokens, failed sign-ins lock the account after five attempts, and return addresses must be paths on this site.
-- The schema still has the OpenIddict tables from when this app was an OpenID Connect server. They are unused. Dropping them needs a migration.
