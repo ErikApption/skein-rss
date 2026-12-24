@@ -122,6 +122,33 @@ public class StoriesPageTests : ComponentTests
     }
 
     [Test]
+    public void Today_says_it_covers_a_day_and_points_to_all_for_older_stories()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile()];
+
+        var cut = Render("/");
+
+        var note = cut.Find(".window-note");
+        note.TextContent.Should().Contain("last 24 hours");
+        note.QuerySelector("a")!.GetAttribute("href").Should().Be("all");
+    }
+
+    [Test]
+    public void The_note_waits_until_the_whole_list_is_shown_and_only_appears_on_today()
+    {
+        Reader.TileSource = (_, _) => [.. Enumerable.Range(1, 60).Select(i => Make.Tile(i, $"Story {i}"))];
+
+        var today = Render("/");
+        today.FindAll(".window-note").Should().BeEmpty("there are more stories below");
+        today.Find(".more button").Click();
+        today.FindAll(".window-note").Should().ContainSingle();
+
+        Nav.NavigateTo("/all");
+        today.WaitForAssertion(() => today.Find("h1").TextContent.Should().Be("All"));
+        today.FindAll(".window-note").Should().BeEmpty();
+    }
+
+    [Test]
     public void A_notice_about_failed_feeds_is_shown()
     {
         Reader.Notice = "BBC News: HTTP 500";

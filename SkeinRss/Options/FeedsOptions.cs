@@ -21,7 +21,12 @@ public class StoriesOptions
     public const string SectionName = "Stories";
 
     public bool Enabled { get; set; } = true;
-    public double SimilarityThreshold { get; set; } = 0.5;
+    /// <summary>
+    /// How alike (cosine of the term vectors) an item must be to a story to join it. Outlets word the same news
+    /// differently, so real headline pairs about one event mostly score 0.3 to 0.5. Lower values start to merge
+    /// related but different stories.
+    /// </summary>
+    public double SimilarityThreshold { get; set; } = 0.3;
     public int MaxHoursGap { get; set; } = 48;
     public double TitleWeight { get; set; } = 3;
     public StoryCategoryMode CategoryMode { get; set; } = StoryCategoryMode.LeadItem;

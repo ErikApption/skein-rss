@@ -214,7 +214,7 @@ public class ReaderServiceTests
             ]),
             new UpdatesCategory(20, "News",
             [
-                new UpdatesStory(200, Item(200, 2, "Election night", Now.AddHours(-25), "Results come in"), [], Now.AddHours(-25).UtcDateTime),
+                new UpdatesStory(200, Item(200, 2, "Election night", Now.AddHours(-20), "Results come in"), [], Now.AddHours(-20).UtcDateTime),
             ]),
         ],
         []);
@@ -269,7 +269,7 @@ public class ReaderServiceTests
         tiles.Select(t => t.ShowDateHeader).Should().Equal(true, true);
         tiles.Select(t => t.DateHeader).Should().Equal("Dec 23, 2026", "Dec 22, 2026");
         tiles[0].Age.Should().Be("1h");
-        h.Updates.LastDays.Should().Be(1);
+        h.Updates.LastDays.Should().Be(7, "every list is cut from the same week-long load");
     }
 
     [Test]
@@ -311,13 +311,70 @@ public class ReaderServiceTests
     }
 
     [Test]
-    public async Task All_and_archive_selections_ask_for_a_week()
+    public async Task Today_all_categories_and_feeds_share_one_load()
     {
         var h = Create();
 
+        await h.Reader.GetTilesAsync(Selection.Today, "", default);
         await h.Reader.GetTilesAsync(Kind(SelectionKind.All), "", default);
+        await h.Reader.GetTilesAsync(Kind(SelectionKind.Category, 20), "", default);
+        await h.Reader.GetTilesAsync(Kind(SelectionKind.Feed, 2), "", default);
+        await h.Reader.GetSidebarAsync(default);
+        await h.Reader.GetNoticeAsync(default);
 
+        h.Updates.Calls.Should().Be(1, "a feed page must never show a newer refresh than Today");
         h.Updates.LastDays.Should().Be(7);
+    }
+
+    [Test]
+    public async Task Today_leaves_out_stories_older_than_a_day_which_stay_in_all_and_their_feed()
+    {
+        var updates = new FakeUpdates
+        {
+            Data = Sample() with
+            {
+                Categories =
+                [
+                    new UpdatesCategory(10, "Tech",
+                    [
+                        new UpdatesStory(1, Item(1, 1, "Fresh", Now.AddHours(-2)), [], Now.AddHours(-2).UtcDateTime),
+                        new UpdatesStory(2, Item(2, 1, "Two days old", Now.AddHours(-30)), [], Now.AddHours(-30).UtcDateTime),
+                    ]),
+                ],
+            },
+        };
+        var reader = Create(updates: updates).Reader;
+
+        (await reader.GetTilesAsync(Selection.Today, "", default)).Select(t => t.Title).Should().Equal("Fresh");
+        (await reader.GetTilesAsync(Kind(SelectionKind.All), "", default)).Select(t => t.Title).Should().Equal("Fresh", "Two days old");
+        (await reader.GetTilesAsync(Kind(SelectionKind.Feed, 1), "", default)).Select(t => t.Title).Should().Equal("Fresh", "Two days old");
+    }
+
+    [Test]
+    public async Task A_story_with_a_recent_source_is_in_today_with_its_older_sources()
+    {
+        // The lead was published yesterday morning; another outlet covered it an hour ago.
+        var updates = new FakeUpdates
+        {
+            Data = Sample() with
+            {
+                Categories =
+                [
+                    new UpdatesCategory(10, "Tech",
+                    [
+                        new UpdatesStory(1,
+                            Item(1, 1, "Rust ships", Now.AddHours(-30)),
+                            [Item(2, 2, "Rust 1.99 released", Now.AddHours(-1))],
+                            Now.AddHours(-1).UtcDateTime),
+                    ]),
+                ],
+            },
+        };
+
+        var tile = (await Create(updates: updates).Reader.GetTilesAsync(Selection.Today, "", default)).Single();
+
+        tile.Title.Should().Be("Rust ships");
+        tile.Alternates.Single().Title.Should().Be("Rust 1.99 released");
     }
 
     [Test]

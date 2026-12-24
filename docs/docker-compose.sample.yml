@@ -19,7 +19,7 @@ services:
       Auth__AllowRegistration: "true"      # set to false once your accounts exist
       Feeds__CacheTtl: "00:15:00"
       Feeds__SummaryHtml: "Strip"          # Strip | Keep (sanitized HTML)
-      Stories__SimilarityThreshold: "0.5"  # lower groups looser variants of a story
+      Stories__SimilarityThreshold: "0.3"  # lower groups looser variants of a story
       Stories__CategoryMode: "LeadItem"    # LeadItem | WithinCategory
     volumes:
       - skein-data:/data                   # SQLite database and the keys that protect sign-in cookies

@@ -43,13 +43,20 @@ public sealed partial class ReaderService(
     ReaderStateStorage storage,
     TimeProvider time) : IReaderService
 {
-    private const int TodayDays = 1;
-    private const int ArchiveDays = 7;
+    /// <summary>
+    /// Every list is cut from one load of this many days, so Today, categories and feeds always show the same
+    /// refresh and the same story groups.
+    /// </summary>
+    private const int WindowDays = 7;
+
+    /// <summary>Today shows stories with an item published this recently.</summary>
+    public static readonly TimeSpan TodayWindow = TimeSpan.FromHours(24);
+
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(5);
     private static readonly CultureInfo DateCulture = CultureInfo.GetCultureInfo("en-US");
 
     private readonly object _gate = new();
-    private readonly Dictionary<int, (Task<ReaderUpdates> Task, DateTimeOffset Started)> _cache = [];
+    private (Task<ReaderUpdates> Task, DateTimeOffset Started) _cache;
 
     public event Action? SourcesChanged;
 
@@ -59,7 +66,7 @@ public sealed partial class ReaderService(
 
     public async Task<IReadOnlyList<SidebarItem>> GetSidebarAsync(CancellationToken ct)
     {
-        var updates = await GetAsync(TodayDays, ct);
+        var updates = await GetAsync(ct);
         var items = new List<SidebarItem> { new(SelectionKind.All, 0, "All", null, IsCategory: false) };
         var categories = updates.Feeds
             .GroupBy(f => (f.CategoryId, f.CategoryName))
@@ -93,9 +100,12 @@ public sealed partial class ReaderService(
                 byDate = false;
                 break;
             default:
-                var updates = await GetAsync(selection.Kind == SelectionKind.Today ? TodayDays : ArchiveDays, ct);
+                var updates = await GetAsync(ct);
+                var todayStart = time.GetUtcNow() - TodayWindow;
                 stories = selection.Kind switch
                 {
+                    // A story belongs to Today when any of its items is recent. Older sources stay in its card.
+                    SelectionKind.Today => updates.Stories.Where(s => s.Published >= todayStart),
                     SelectionKind.Category => updates.Stories.Where(s => s.CategoryId == selection.Id),
                     SelectionKind.Feed => updates.Stories.Where(s =>
                         s.Lead.SubscriptionId == selection.Id || s.Alternates.Any(a => a.SubscriptionId == selection.Id)),
@@ -109,7 +119,7 @@ public sealed partial class ReaderService(
 
     public async Task<string> GetNoticeAsync(CancellationToken ct)
     {
-        var updates = await GetAsync(TodayDays, ct);
+        var updates = await GetAsync(ct);
         return updates.Errors.Count switch
         {
             0 => "",
@@ -122,7 +132,7 @@ public sealed partial class ReaderService(
     {
         lock (_gate)
         {
-            _cache.Clear();
+            _cache = default;
         }
     }
 
@@ -232,22 +242,22 @@ public sealed partial class ReaderService(
 
     // ---- Updates ---------------------------------------------------------------------------
 
-    private Task<ReaderUpdates> GetAsync(int days, CancellationToken ct)
+    private Task<ReaderUpdates> GetAsync(CancellationToken ct)
     {
         lock (_gate)
         {
             var now = time.GetUtcNow();
-            if (_cache.TryGetValue(days, out var entry) && now - entry.Started > CacheLifetime)
+            var entry = _cache;
+            if (entry.Task is not null && now - entry.Started > CacheLifetime)
             {
-                _cache.Remove(days);
                 entry = default;
             }
 
             if (entry.Task is null)
             {
                 // The shared task must not be cancelled by one caller.
-                var task = LoadAsync(days);
-                _cache[days] = (task, now);
+                var task = LoadAsync();
+                _cache = (task, now);
 
                 // Failures are not cached, so the next read asks the server again.
                 _ = task.ContinueWith(
@@ -255,9 +265,9 @@ public sealed partial class ReaderService(
                     {
                         lock (_gate)
                         {
-                            if (_cache.TryGetValue(days, out var current) && ReferenceEquals(current.Task, t))
+                            if (ReferenceEquals(_cache.Task, t))
                             {
-                                _cache.Remove(days);
+                                _cache = default;
                             }
                         }
                     },
@@ -271,11 +281,11 @@ public sealed partial class ReaderService(
         }
     }
 
-    private async Task<ReaderUpdates> LoadAsync(int days)
+    private async Task<ReaderUpdates> LoadAsync()
     {
         var userId = await user.RequireIdAsync();
         await using var scope = scopes.CreateAsyncScope();
-        var updates = await scope.ServiceProvider.GetRequiredService<IUpdatesService>().GetAsync(userId, days, CancellationToken.None);
+        var updates = await scope.ServiceProvider.GetRequiredService<IUpdatesService>().GetAsync(userId, WindowDays, CancellationToken.None);
         return ToResult(updates);
     }
 

@@ -72,7 +72,7 @@ Set these in `appsettings.json` or as environment variables (`Feeds__CacheTtl`, 
 | `Feeds:MaxItemsPerFeed` / `Feeds:MaxItemsPerResponse` | 100 / 3000 | Item caps. |
 | `Feeds:MaxSubscriptionsPerUser` | 500 | |
 | `Stories:Enabled` | `true` | When false, every item is its own story. |
-| `Stories:SimilarityThreshold` | 0.5 | Lower groups looser variants of a story and risks merging different stories. |
+| `Stories:SimilarityThreshold` | 0.3 | Lower groups looser variants of a story and risks merging different stories. Higher keeps only near-identical headlines together. |
 | `Stories:MaxHoursGap` / `Stories:TitleWeight` / `Stories:MaxAlternates` | 48 / 3 / 10 | |
 | `Stories:CategoryMode` | `LeadItem` | `LeadItem` or `WithinCategory`. |
 

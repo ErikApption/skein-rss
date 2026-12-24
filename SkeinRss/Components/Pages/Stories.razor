@@ -82,6 +82,11 @@
             </div>
         }
     }
+
+    @if (selection.Kind == SelectionKind.Today && error is null && tiles is not null && tiles.Count <= visible)
+    {
+        <p class="window-note">Today shows the last 24 hours. Older stories from the past week are in <a href="all">All</a>.</p>
+    }
 </div>
 
 @code {
