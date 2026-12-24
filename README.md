@@ -1,6 +1,9 @@
 # Skein RSS
 A self-hosted web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
 
+<img width="1190" height="965" alt="image" src="https://github.com/user-attachments/assets/989d30d8-2531-40db-9108-b4e289a1dd94" />
+
+
 Unlike online rss readers, Skein RSS doesn't limit the number of feeds you can follow on their free plans and charge a subscription for more. Skein RSS has no plans, tiers or paywalls. You run it on your own machine or server, and your feeds and accounts stay in your own database.
 
 I decided to build this reader because:
