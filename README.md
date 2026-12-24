@@ -38,7 +38,39 @@ dotnet test
 ```
 Open the address, choose **Create one** on the sign-in page, then use **Follow sources**.
 
-With Docker: `docker compose up --build`, then open http://localhost:8080.
+To build and run from source with Docker: `docker compose up --build`, then open http://localhost:8080.
+
+## Run the published image
+Save this as `docker-compose.yml`, run `docker compose up -d`, then open http://localhost:8080.
+
+```yaml
+services:
+  skein-rss:
+    image: ghcr.io/erikapption/skein-rss:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      Auth__AllowRegistration: "true"      # set to false once your accounts exist
+      Feeds__CacheTtl: "00:15:00"
+      Feeds__SummaryHtml: "Strip"          # Strip | Keep (sanitized HTML)
+      Stories__SimilarityThreshold: "0.3"  # lower groups looser variants of a story
+      Stories__CategoryMode: "LeadItem"    # LeadItem | WithinCategory
+    volumes:
+      - skein-data:/data                   # SQLite database and the keys that protect sign-in cookies
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q 200 <&3'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  skein-data:
+```
+
+- Your data lives in the `skein-data` volume, so it survives `docker compose pull` and container upgrades.
+- Pin a version such as `:1.2` instead of `:latest` if you want to choose when to upgrade.
+- The container speaks plain HTTP. For anything beyond localhost, put a reverse proxy with TLS in front of it, and let it pass WebSocket upgrades. The reader keeps a WebSocket open to each browser.
+- Any setting in [Configuration](#configuration) can be added under `environment`, with `__` in place of `:`.
 
 ## Layout
 
