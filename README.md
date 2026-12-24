@@ -1,7 +1,16 @@
 # Skein RSS
 A self-hosted web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
 
-Hosted readers such as [Feedly](https://feedly.com/) and [Inoreader](https://www.inoreader.com/) limit the number of feeds you can follow on their free plans and charge a subscription for more. Skein RSS has no plans, tiers or paywalls. You run it on your own machine or server, and your feeds and accounts stay in your own database.
+<img width="1190" height="965" alt="image" src="https://github.com/user-attachments/assets/989d30d8-2531-40db-9108-b4e289a1dd94" />
+
+## Why Skein RSS
+
+Unlike online rss readers, Skein RSS doesn't limit the number of feeds you can follow on their free plans and charge a subscription for more. Skein RSS has no plans, tiers or paywalls. You run it on your own machine or server, and your feeds and accounts stay in your own database.
+
+I decided to build this reader because:
+- Loved the clustered RSS items from [SmartLauncher](https://www.smartlauncher.net/) on Android - same stories from multiple sources become a single item
+- Online RSS readers do not clusters
+- Online RSS require another subscription to track multiple feeds
 
 ## Features
 - **Clustered items.** The same news from several feeds appears as one card (see [Clustered items](#clustered-items)).
@@ -30,13 +39,6 @@ dotnet test
 Open the address, choose **Create one** on the sign-in page, then use **Follow sources**.
 
 With Docker: `docker compose up --build`, then open http://localhost:8080.
-## How it renders
-
-The app uses the mixed render modes of a Blazor Web App (`Components/App.razor`).
-
-- **Static server-side rendering** for sign-in, create account, sign-out and the error page (`Components/Account`). These are plain HTML forms with antiforgery tokens, with no WebSocket, so the sign-in cookie can be set on the response.
-- **Interactive Server** for the reader. Pages run on the server and update the browser over a WebSocket. Prerendering is off because read state lives in the browser's `localStorage`.
-
 
 ## Layout
 
