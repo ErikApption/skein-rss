@@ -74,10 +74,12 @@
     private async Task LoadAsync()
     {
         cts?.Cancel();
+        cts?.Dispose();
         cts = new CancellationTokenSource();
+        var token = cts.Token;
         try
         {
-            items = await Reader.GetSidebarAsync(cts.Token);
+            items = await Reader.GetSidebarAsync(token);
         }
         catch (OperationCanceledException)
         {

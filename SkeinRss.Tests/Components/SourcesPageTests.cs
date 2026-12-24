@@ -137,6 +137,33 @@ public class SourcesPageTests : ComponentTests
         cut.Find("section[aria-labelledby=find-title] .empty").TextContent.Should().Contain("at least two letters");
     }
 
+    [Test]
+    public void Leaving_the_page_after_clearing_the_search_does_not_fail()
+    {
+        // Clearing the box cancels the pending search. Leaving the page then must not touch that search again.
+        var cut = Render();
+        Search(cut, "space");
+        Search(cut, "");
+
+        // The renderer calls Dispose when the page is left. Call it directly so a failure surfaces here.
+        var leave = () => cut.Instance.Dispose();
+
+        leave.Should().NotThrow();
+    }
+
+    [Test]
+    public void Leaving_the_page_while_a_search_is_waiting_does_not_fail()
+    {
+        var cut = Render();
+        Search(cut, "space");
+
+        // The renderer calls Dispose when the page is left. Call it directly so a failure surfaces here.
+        var leave = () => cut.Instance.Dispose();
+
+        leave.Should().NotThrow();
+        Reader.Searches.Should().BeEmpty("the waiting search was cancelled");
+    }
+
     // ---- Following from a result ----
 
     [Test]

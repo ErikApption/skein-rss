@@ -192,8 +192,7 @@
     private async Task OnSearchChanged(string? value)
     {
         searchText = value ?? "";
-        searchCts?.Cancel();
-        searchCts?.Dispose();
+        CancelSearch();
 
         var query = searchText.Trim();
         if (query.Length < 2)
@@ -336,9 +335,13 @@
         statusIsError = isError;
     }
 
-    public void Dispose()
+    /// <summary>Stops the pending search, if any. The field is cleared so nothing uses the disposed source again.</summary>
+    private void CancelSearch()
     {
         searchCts?.Cancel();
         searchCts?.Dispose();
+        searchCts = null;
     }
+
+    public void Dispose() => CancelSearch();
 }
