@@ -30,6 +30,9 @@
     <!-- Only the EF Core model: the schema still has the OpenIddict tables. -->
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
     <PackageReference Include="ShadCn.Blazor.Components" />
+    <!-- Decodes feed icons (PNG, ICO, JPEG, GIF, WebP) to find their main color. -->
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <PackageReference Include="System.ServiceModel.Syndication" />
   </ItemGroup>
 

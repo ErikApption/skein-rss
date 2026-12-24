@@ -14,4 +14,31 @@
             return Intl.DateTimeFormat().resolvedOptions().timeZone;
         }
     };
+    // "Install app" button. Browsers that can install the site fire beforeinstallprompt; the button is
+    // in App.razor, outside the Blazor root, and stays hidden until then.
+    var installEvent = null;
+    function installButton() { return document.getElementById('install-app'); }
+    window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        installEvent = e;
+        var b = installButton();
+        if (b) { b.classList.add('available'); }
+    });
+    window.addEventListener('appinstalled', function () {
+        installEvent = null;
+        var b = installButton();
+        if (b) { b.classList.remove('available'); }
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+        var b = installButton();
+        if (!b) { return; }
+        if (installEvent) { b.classList.add('available'); }
+        b.addEventListener('click', function () {
+            if (!installEvent) { return; }
+            var e = installEvent;
+            installEvent = null;
+            b.classList.remove('available');
+            e.prompt();
+        });
+    });
 })();

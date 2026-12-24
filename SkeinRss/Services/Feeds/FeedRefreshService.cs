@@ -11,6 +11,7 @@ public interface IFeedRefreshService
     /// <summary>
     /// Refreshes the feeds whose cache is older than the TTL. Fresh feeds are skipped without a request.
     /// A failing feed keeps its cached items and records <see cref="Feed.LastError"/>.
+    /// Afterwards, feeds whose icon has no computed accent color yet get one, fresh or not.
     /// </summary>
     Task RefreshStaleAsync(IReadOnlyCollection<long> feedIds, CancellationToken ct);
 }
@@ -18,12 +19,15 @@ public interface IFeedRefreshService
 public sealed class FeedRefreshService(
     IServiceScopeFactory scopes,
     IFeedFetcher fetcher,
+    IAccentColorService accents,
     IOptions<FeedsOptions> options,
     TimeProvider time,
     ILogger<FeedRefreshService> logger) : IFeedRefreshService
 {
     private readonly FeedsOptions _options = options.Value;
     private readonly ConcurrentDictionary<long, SemaphoreSlim> _locks = new();
+    /// <summary>Icon URLs whose download failed, and when. They are retried after one cache TTL.</summary>
+    private readonly ConcurrentDictionary<string, DateTime> _iconFailures = new();
 
     public async Task RefreshStaleAsync(IReadOnlyCollection<long> feedIds, CancellationToken ct)
     {
@@ -43,6 +47,7 @@ public sealed class FeedRefreshService(
             stale,
             new ParallelOptions { MaxDegreeOfParallelism = _options.MaxConcurrentRefreshes, CancellationToken = ct },
             async (id, token) => await RefreshOneAsync(id, token));
+        await UpdateAccentsAsync(feedIds, ct);
     }
 
     private async Task RefreshOneAsync(long feedId, CancellationToken ct)
@@ -101,6 +106,46 @@ public sealed class FeedRefreshService(
         }
     }
 
+    /// <summary>
+    /// Computes the main color of each feed icon once per icon URL and stores it. A failed download is
+    /// retried after one cache TTL.
+    /// </summary>
+    private async Task UpdateAccentsAsync(IReadOnlyCollection<long> feedIds, CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var feeds = await db.Feeds.Where(f => feedIds.Contains(f.Id)).ToListAsync(ct);
+        var now = time.GetUtcNow().UtcDateTime;
+        var pending = feeds
+            .Select(f => (Feed: f, Icon: FeedIcons.Resolve(f.IconUrl, f.SiteUrl)))
+            .Where(p => p.Icon is not null && p.Icon != p.Feed.AccentIconUrl
+                && !(_iconFailures.TryGetValue(p.Icon, out var failed) && now - failed < _options.CacheTtl))
+            .ToList();
+        if (pending.Count == 0)
+        {
+            return;
+        }
+        var results = new ConcurrentDictionary<long, AccentResult>();
+        await Parallel.ForEachAsync(
+            pending,
+            new ParallelOptions { MaxDegreeOfParallelism = _options.MaxConcurrentRefreshes, CancellationToken = ct },
+            async (p, token) => results[p.Feed.Id] = await accents.ComputeAsync(p.Icon!, token));
+        foreach (var (feed, icon) in pending)
+        {
+            var result = results[feed.Id];
+            if (result.Final)
+            {
+                feed.AccentColor = result.Color;
+                feed.AccentIconUrl = icon;
+                _iconFailures.TryRemove(icon!, out _);
+            }
+            else
+            {
+                _iconFailures[icon!] = now;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+    }
     private static async Task UpsertItemsAsync(AppDbContext db, Feed feed, ParsedFeed parsed, CancellationToken ct)
     {
         var existing = await db.FeedItems

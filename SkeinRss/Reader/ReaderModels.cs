@@ -13,7 +13,8 @@ public sealed record ArticleItem(
     Uri? Link,
     Uri? ImageUrl,
     DateTimeOffset Published,
-    string Age);
+    string Age,
+    string? AccentColor = null);
 
 /// <summary>A composite tile: the lead item and other feeds' versions of the same news.</summary>
 public sealed record StoryTile(
@@ -30,7 +31,8 @@ public sealed record StoryTile(
     bool ShowDateHeader,
     bool IsRead,
     bool IsReadLater,
-    IReadOnlyList<ArticleItem> Alternates)
+    IReadOnlyList<ArticleItem> Alternates,
+    string? AccentColor = null)
 {
     public bool HasAlternates => Alternates.Count > 0;
 
@@ -103,7 +105,8 @@ public sealed record SavedArticle(
     string? SourceIcon,
     string Link,
     string? ImageUrl,
-    DateTimeOffset Published);
+    DateTimeOffset Published,
+    string? AccentColor = null);
 
 /// <summary>A failure with a message that is safe to show to the user.</summary>
 public sealed class ReaderException(string message, Exception? inner = null) : Exception(message, inner);

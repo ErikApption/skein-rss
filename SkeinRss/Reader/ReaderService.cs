@@ -296,7 +296,7 @@ public sealed partial class ReaderService(
             f.SubscriptionId,
             f.Title,
             f.FeedUrl,
-            NullIfEmpty(f.IconUrl),
+            IconOrFavicon(f.IconUrl, f.SiteUrl),
             f.CategoryId,
             f.CategoryName)).ToList();
         var byId = updates.Feeds.ToDictionary(f => f.SubscriptionId);
@@ -311,11 +311,12 @@ public sealed partial class ReaderService(
                 i.Title,
                 i.SummaryIsHtml ? StripHtml(i.Summary) : i.Summary,
                 feed?.Title ?? "",
-                NullIfEmpty(feed?.IconUrl),
+                IconOrFavicon(feed?.IconUrl, feed?.SiteUrl),
                 AbsoluteHttp(i.Link),
                 AbsoluteHttp(i.ImageUrl),
                 published,
-                AgeFormatter.FormatAge(now - published));
+                AgeFormatter.FormatAge(now - published),
+                feed?.AccentColor);
         }
 
         var stories = updates.Categories
@@ -382,7 +383,8 @@ public sealed partial class ReaderService(
                 byDate && previousDay != day,
                 State.IsRead(lead.Id),
                 State.IsReadLater(lead.Id),
-                story.Alternates.Select(a => a with { Age = AgeFormatter.FormatAge(now - a.Published) }).ToList()));
+                story.Alternates.Select(a => a with { Age = AgeFormatter.FormatAge(now - a.Published) }).ToList(),
+                lead.AccentColor));
             previousDay = day;
         }
 
@@ -401,19 +403,22 @@ public sealed partial class ReaderService(
             AbsoluteHttp(a.Link),
             AbsoluteHttp(a.ImageUrl),
             a.Published,
-            "");
+            "",
+            a.AccentColor);
         return new StoryData(a.Id, 0, item, [], a.Published);
     }
 
     private static SavedArticle ToSaved(StoryTile t) =>
-        new(t.Id, t.Title, t.Summary, t.Source, t.SourceIcon, t.Link?.AbsoluteUri ?? "", t.ImageUrl?.AbsoluteUri, t.Published);
+        new(t.Id, t.Title, t.Summary, t.Source, t.SourceIcon, t.Link?.AbsoluteUri ?? "", t.ImageUrl?.AbsoluteUri, t.Published, t.AccentColor);
 
     private static FollowedSource ToSource(SubscriptionInfo s) =>
-        new(s.SubscriptionId, s.Title, s.FeedUrl, s.CategoryName, s.CategoryIsAuto, NullIfEmpty(s.IconUrl));
+        new(s.SubscriptionId, s.Title, s.FeedUrl, s.CategoryName, s.CategoryIsAuto, IconOrFavicon(s.IconUrl, s.SiteUrl));
 
     // ---- Helpers ---------------------------------------------------------------------------
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    internal static string? IconOrFavicon(string? iconUrl, string? siteUrl) => FeedIcons.Resolve(iconUrl, siteUrl);
 
     /// <summary>Only http(s) links and images are shown. A feed could otherwise inject javascript: or data: URLs.</summary>
     internal static Uri? AbsoluteHttp(string? value) =>

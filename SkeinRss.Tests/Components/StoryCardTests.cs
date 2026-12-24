@@ -208,4 +208,16 @@ public class StoryCardTests : ComponentTests
 
         toggled.Should().ContainSingle().Which.Should().BeSameAs(tile);
     }
+
+    [Test]
+    public void The_source_line_carries_the_feeds_accent_color_for_both_themes()
+    {
+        var cut = Render(Make.Tile() with { AccentColor = "#ffff00" });
+        var style = cut.Find(".tile-source").GetAttribute("style");
+        style.Should().StartWith("--feed-l:#").And.Contain(";--feed-d:#");
+    }
+
+    [Test]
+    public void Without_an_accent_color_the_source_line_has_no_style() =>
+        Render(Make.Tile()).Find(".tile-source").HasAttribute("style").Should().BeFalse();
 }

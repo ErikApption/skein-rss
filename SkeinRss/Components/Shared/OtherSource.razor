@@ -19,7 +19,7 @@ else
     private RenderFragment Content => @<text>
         <SourceIcon Src="@Item.SourceIcon" Size="16" />
         <span class="cluster-text">
-            <span class="cluster-source">@Item.Source <span class="cluster-age">/ @Item.Age</span></span>
+            <span class="cluster-source" style="@AccentColors.CssVariables(Item.AccentColor)">@Item.Source <span class="cluster-age">/ @Item.Age</span></span>
             <span class="cluster-headline">@Item.Title</span>
         </span>
     </text>;

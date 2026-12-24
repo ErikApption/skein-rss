@@ -77,6 +77,7 @@ builder.Services.AddSingleton<ISummaryProcessor, SummaryProcessor>();
 builder.Services.AddSingleton<IFeedCategorizer, FeedCategorizer>();
 builder.Services.AddSingleton<ITermExtractor, LuceneTermExtractor>();
 builder.Services.AddSingleton<IStoryClusterer, StoryClusterer>();
+builder.Services.AddSingleton<IAccentColorService, AccentColorService>();
 builder.Services.AddSingleton<IFeedRefreshService, FeedRefreshService>();
 builder.Services.AddScoped<IUpdatesService, UpdatesService>();
 builder.Services.AddScoped<ISubscriptionManager, SubscriptionManager>();

@@ -17,6 +17,8 @@
     <PackageVersion Include="NUnit3TestAdapter" Version="6.4.0" />
     <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
     <PackageVersion Include="ShadCn.Blazor.Components" Version="1.0.37" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <PackageVersion Include="System.ServiceModel.Syndication" Version="11.0.1" />
   </ItemGroup>
 </Project>

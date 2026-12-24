@@ -362,4 +362,15 @@ public class StoriesPageTests : ComponentTests
         });
         Reader.TileRequests.Last().Query.Should().BeEmpty();
     }
+    [Test]
+    public void The_view_button_switches_between_list_and_tiles()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile()];
+        var cut = Render();
+        cut.WaitForElement(".stories").ClassList.Should().NotContain("grid");
+        cut.Find("button[aria-label='Tile view']").Click();
+        cut.Find(".stories").ClassList.Should().Contain("grid");
+        cut.Find("button[aria-label='List view']").Click();
+        cut.Find(".stories").ClassList.Should().NotContain("grid");
+    }
 }

@@ -12,6 +12,10 @@ public class Feed
     public string Title { get; set; } = "";
     public string? SiteUrl { get; set; }
     public string? IconUrl { get; set; }
+    /// <summary>Main color of the icon as #rrggbb. Null when the icon has no usable color.</summary>
+    public string? AccentColor { get; set; }
+    /// <summary>The icon URL <see cref="AccentColor"/> was computed from. Differs from the current icon when the color is out of date.</summary>
+    public string? AccentIconUrl { get; set; }
     public string? ETag { get; set; }
     public string? LastModified { get; set; }
     public DateTime? LastFetchedUtc { get; set; }

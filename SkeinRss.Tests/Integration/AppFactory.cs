@@ -38,6 +38,14 @@ public class FakeFeedFetcher : IFeedFetcher
             : throw new FeedFetchException("No RSS or Atom feed was found at this address.");
 }
 
+/// <summary>Icons are not downloaded in tests. Every icon has the same color.</summary>
+public class FakeAccentColorService : IAccentColorService
+{
+    public const string Color = "#7c3aed";
+    public Task<AccentResult> ComputeAsync(string iconUrl, CancellationToken ct) =>
+        Task.FromResult(new AccentResult(true, Color));
+}
+
 public class FakeSearchProvider : IFeedSearchProvider
 {
     public Task<IReadOnlyList<FeedSearchHit>> SearchAsync(string query, int count, CancellationToken ct) =>
@@ -67,6 +75,8 @@ public class AppFactory(bool allowRegistration = true) : WebApplicationFactory<P
         {
             services.RemoveAll<IFeedFetcher>();
             services.AddSingleton<IFeedFetcher>(Fetcher);
+            services.RemoveAll<IAccentColorService>();
+            services.AddSingleton<IAccentColorService, FakeAccentColorService>();
             services.RemoveAll<IFeedSearchProvider>();
             services.AddSingleton<IFeedSearchProvider, FakeSearchProvider>();
         });

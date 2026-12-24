@@ -6,7 +6,7 @@ using SkeinRss.Services.Stories;
 
 namespace SkeinRss.Services.Feeds;
 
-public record UpdatesFeed(long SubscriptionId, string Title, string FeedUrl, string SiteUrl, string IconUrl, long CategoryId, string CategoryName);
+public record UpdatesFeed(long SubscriptionId, string Title, string FeedUrl, string SiteUrl, string IconUrl, long CategoryId, string CategoryName, string? AccentColor = null);
 
 public record UpdatesItem(
     long ItemId,
@@ -66,6 +66,11 @@ public sealed class UpdatesService(
         // Refresh happens only for feeds older than the TTL. Everything else is served from the cache.
         var feedIds = subs.Select(s => s.FeedId).ToList();
         await refresh.RefreshStaleAsync(feedIds, ct);
+        // The refresh runs in its own scope and can change the feed rows (title, icon, accent color). Read them again.
+        subs = await db.Subscriptions.AsNoTracking()
+            .Include(s => s.Feed).Include(s => s.Category)
+            .Where(s => s.UserId == userId)
+            .ToListAsync(ct);
 
         var errorsByFeed = await db.Feeds.AsNoTracking()
             .Where(f => feedIds.Contains(f.Id) && f.LastError != null)
@@ -104,7 +109,8 @@ public sealed class UpdatesService(
                 s.Feed.SiteUrl ?? "",
                 s.Feed.IconUrl ?? "",
                 s.CategoryId,
-                s.Category!.Name));
+                s.Category!.Name,
+                s.Feed.AccentColor));
 
             if (errorsByFeed.TryGetValue(s.FeedId, out var message))
             {
@@ -142,5 +148,25 @@ public sealed class UpdatesService(
         }
 
         return new Updates(now, feeds, categories, errors);
+    }
+
+    /// <summary>
+    /// Drops items that repeat another item's exact title and summary, whatever feed they come from.
+    /// Of a set of copies it keeps one with an image, then the one stored first.
+    /// </summary>
+    internal static List<FeedItem> RemoveDuplicates(List<FeedItem> rows)
+    {
+        var keep = new Dictionary<(string, string), FeedItem>();
+        foreach (var row in rows)
+        {
+            var key = (row.Title, row.Summary);
+            if (!keep.TryGetValue(key, out var current)
+                || (row.ImageUrl is not null && current.ImageUrl is null)
+                || ((row.ImageUrl is null) == (current.ImageUrl is null) && row.Id < current.Id))
+            {
+                keep[key] = row;
+            }
+        }
+        return rows.Where(r => keep[(r.Title, r.Summary)].Id == r.Id).ToList();
     }
 }

@@ -249,13 +249,15 @@ a { color: inherit; }
 .tile-title a { text-decoration: none; }
 .tile-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
+/* A feed's own color (--feed-l, --feed-d, from its icon, set inline) falls back to the default source color. */
+.dark .tile-source, .dark .cluster-source { color: var(--feed-d, var(--source)); }
 .tile-source {
   display: flex;
   align-items: center;
   gap: .4rem;
   font-size: .8125rem;
   font-weight: 500;
-  color: var(--source);
+  color: var(--feed-l, var(--source));
 }
 
 .tile-summary {
@@ -293,7 +295,7 @@ a { color: inherit; }
 
 .cluster-item .source-icon { margin-top: 2px; }
 .cluster-text { display: grid; gap: .1rem; min-width: 0; }
-.cluster-source { font-size: .75rem; font-weight: 600; color: var(--source); }
+.cluster-source { font-size: .75rem; font-weight: 600; color: var(--feed-l, var(--source)); }
 .cluster-age { font-weight: 500; }
 
 .cluster-headline {
@@ -422,3 +424,41 @@ a.cluster-item:hover .cluster-headline { text-decoration: underline; text-underl
   .tile-thumb { width: 84px; height: 56px; }
   .sources-grid { grid-template-columns: 1fr; }
 }
+
+/* ---- Tile view: image and title, no summary ------------------------------------------------ */
+.stories.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.25rem;
+}
+.page:has(.stories.grid) { max-width: 1200px; }
+.stories.grid .date-header { grid-column: 1 / -1; margin: .75rem 0 0; }
+.stories.grid .tile { display: flex; flex-direction: column; gap: .6rem; margin: 0; }
+.stories.grid .tile-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.stories.grid .tile-summary, .stories.grid .cluster { display: none; }
+.stories.grid .tile-body { width: 100%; }
+.stories.grid .tile-title { font-size: .95rem; -webkit-line-clamp: 3; }
+.stories.grid .tile-source { font-size: .75rem; order: 2; }
+.stories.grid .tile-actions { order: 3; }
+
+/* ---- Install as an app --------------------------------------------------------------------- */
+.install-btn {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .9rem;
+  border: 0;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .25);
+}
+.install-btn.available { display: inline-flex; }

@@ -8,6 +8,7 @@
 @implements IDisposable
 @inject IReaderService Reader
 @inject NavigationManager Nav
+@inject IJSRuntime Js
 
 <PageTitle>@selection.Title - Skein RSS</PageTitle>
 
@@ -18,6 +19,10 @@
             <Input Type="search" Placeholder="Search stories" Value="@query" ValueChanged="OnQueryChanged"
                    aria-label="Search stories" />
         </div>
+        <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" aria-label="@(grid ? "List view" : "Tile view")"
+                title="@(grid ? "List view" : "Tile view")" aria-pressed="@(grid ? "true" : "false")" OnClick="ToggleViewAsync">
+            <Icon Name="@(grid ? "list" : "layout-grid")" />
+        </Button>
         <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" aria-label="Mark all as read" title="Mark all as read"
                 OnClick="MarkAllReadAsync">
             <Icon Name="check-check" />
@@ -65,15 +70,16 @@
     }
     else
     {
-        @foreach (var tile in tiles.Take(visible))
-        {
-            @if (tile.ShowDateHeader)
+        <div class="stories @(grid ? "grid" : "")">
+            @foreach (var tile in tiles.Take(visible))
             {
-                <h2 class="date-header">@tile.DateHeader</h2>
+                @if (tile.ShowDateHeader)
+                {
+                    <h2 class="date-header">@tile.DateHeader</h2>
+                }
+                <StoryCard Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" />
             }
-
-            <StoryCard Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" />
-        }
+        </div>
 
         @if (tiles.Count > visible)
         {
@@ -91,6 +97,7 @@
 
 @code {
     private const int PageSize = 50;
+    private const string ViewKey = "skein-view";
 
     // Bound by the route templates. The page reads the id from the URL itself, because one instance serves all routes.
     [Parameter] public long Id { get; set; }
@@ -101,6 +108,7 @@
     private string? error;
     private List<StoryTile>? tiles;
     private int visible = PageSize;
+    private bool grid;
     private string? loadedKey;
     private CancellationTokenSource? cts;
 
@@ -114,6 +122,40 @@
         };
 
     protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+        try
+        {
+            var saved = await Js.InvokeAsync<string?>("localStorage.getItem", ViewKey);
+            if (saved == "grid")
+            {
+                grid = true;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            // Storage is blocked or the circuit is gone. Keep the list view.
+        }
+    }
+
+    private async Task ToggleViewAsync()
+    {
+        grid = !grid;
+        try
+        {
+            await Js.InvokeVoidAsync("localStorage.setItem", ViewKey, grid ? "grid" : "list");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            // The choice holds for this session only.
+        }
+    }
 
     protected override async Task OnInitializedAsync() => await ReloadForRouteAsync();
 

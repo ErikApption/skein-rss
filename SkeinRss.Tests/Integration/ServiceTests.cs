@@ -195,4 +195,14 @@ public class ServiceTests
         (await List(user)).Should().BeEmpty();
         (await GetUpdates(user)).Feeds.Should().BeEmpty();
     }
+
+    [Test]
+    public async Task The_first_read_of_a_feed_already_has_its_accent_color()
+    {
+        _factory.Fetcher.Set("http://tech.test/rss", Feed("Tech Review", ("a", "Hello", "World", 5, null)));
+        var user = await _factory.CreateUserAsync();
+        await Add(user, "http://tech.test/rss");
+        var updates = await GetUpdates(user);
+        updates.Feeds.Single().AccentColor.Should().Be(FakeAccentColorService.Color);
+    }
 }
