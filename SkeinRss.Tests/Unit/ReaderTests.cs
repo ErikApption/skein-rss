@@ -3,7 +3,9 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
+using SkeinRss.Data;
 using SkeinRss.Reader;
+using SkeinRss.Services.Analytics;
 using SkeinRss.Services.Feeds;
 
 namespace SkeinRss.Tests.Unit;
@@ -226,6 +228,18 @@ public class ReaderServiceTests
         public required ServiceProvider Provider { get; init; }
         public IReaderService Reader => Provider.GetRequiredService<IReaderService>();
         public IFeedUpdateNotifier Notifier => Provider.GetRequiredService<IFeedUpdateNotifier>();
+        public required FakeRecorder Recorder { get; init; }
+    }
+
+    private sealed class FakeRecorder : IInteractionRecorder
+    {
+        public List<(string UserId, InteractionKind Kind, long FeedItemId)> Calls { get; } = [];
+
+        public Task RecordAsync(string userId, InteractionKind kind, IReadOnlyCollection<long> feedItemIds, CancellationToken ct)
+        {
+            Calls.AddRange(feedItemIds.Select(id => (userId, kind, id)));
+            return Task.CompletedTask;
+        }
     }
 
     private static Harness Create(FakeBrowser? browser = null, FakeUpdates? updates = null)
@@ -240,7 +254,9 @@ public class ReaderServiceTests
         services.AddLogging();
         services.AddSingleton<IFeedUpdateNotifier, FeedUpdateNotifier>();
         services.AddReader();
-        return new Harness { Updates = updates, Browser = browser, Provider = services.BuildServiceProvider() };
+        var recorder = new FakeRecorder();
+        services.AddSingleton<IInteractionRecorder>(recorder);
+        return new Harness { Updates = updates, Browser = browser, Provider = services.BuildServiceProvider(), Recorder = recorder };
     }
 
     private static Selection Kind(SelectionKind kind, long id = 0) => new(kind, id, kind.ToString());
@@ -513,6 +529,44 @@ public class ReaderServiceTests
 
         (await h.Reader.ToggleReadLaterAsync(saved[0])).Should().BeFalse();
         (await h.Reader.GetTilesAsync(Kind(SelectionKind.ReadLater), "", default)).Select(t => t.Title).Should().Equal("Rust ships");
+    }
+
+    [Test]
+    public async Task Opening_a_story_records_an_opened_interaction()
+    {
+        var h = Create();
+        var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
+
+        await h.Reader.MarkReadAsync(tile);
+
+        var call = h.Recorder.Calls.Should().ContainSingle().Which;
+        call.Kind.Should().Be(InteractionKind.Opened);
+        call.UserId.Should().Be("user-1");
+        call.FeedItemId.Should().Be(tile.Id);
+    }
+
+    [Test]
+    public async Task Marking_read_without_opening_records_a_marked_read_interaction()
+    {
+        var h = Create();
+        var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
+
+        await h.Reader.MarkReadWithoutOpeningAsync(tile);
+
+        h.Recorder.Calls.Should().ContainSingle().Which.Kind.Should().Be(InteractionKind.MarkedRead);
+    }
+
+    [Test]
+    public async Task Mark_all_read_records_only_the_stories_not_read_yet()
+    {
+        var h = Create();
+        var tiles = await h.Reader.GetTilesAsync(Selection.Today, "", default);
+        await h.Reader.MarkReadAsync(tiles.Single(t => t.Title == "Rust ships"));
+        h.Recorder.Calls.Clear();
+
+        await h.Reader.MarkAllReadAsync(Selection.Today, "", default);
+
+        h.Recorder.Calls.Select(c => (c.Kind, c.FeedItemId)).Should().Equal((InteractionKind.MarkedRead, 200L));
     }
 
     [Test]

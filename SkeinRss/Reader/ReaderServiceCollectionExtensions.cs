@@ -1,3 +1,5 @@
+using SkeinRss.Services.Analytics;
+
 namespace SkeinRss.Reader;
 
 public static class ReaderServiceCollectionExtensions
@@ -8,6 +10,7 @@ public static class ReaderServiceCollectionExtensions
         services.AddScoped<CurrentUser>();
         services.AddScoped<ReaderStateStorage>();
         services.AddScoped<IReaderService, ReaderService>();
+        services.AddScoped<IInteractionRecorder, InteractionRecorder>();
         return services;
     }
 }

@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224155620_FeedAccentColor";
+    public override string LastMigrationId => "20261225045852_ArticleInteractions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -422,6 +422,34 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AspNetUsers");
             });
 
+        modelBuilder.Entity("SkeinRss.Data.ArticleInteraction", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("FeedItemId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("OccurredUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("UserId")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FeedItemId");
+
+                b.HasIndex("UserId", "Kind", "OccurredUtc");
+
+                b.ToTable("ArticleInteractions");
+            });
+
         modelBuilder.Entity("SkeinRss.Data.Category", b =>
             {
                 b.Property<long>("Id")
@@ -643,6 +671,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Application");
 
                 b.Navigation("Authorization");
+            });
+
+        modelBuilder.Entity("SkeinRss.Data.ArticleInteraction", b =>
+            {
+                b.HasOne("SkeinRss.Data.FeedItem", "FeedItem")
+                    .WithMany()
+                    .HasForeignKey("FeedItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("SkeinRss.Data.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("FeedItem");
             });
 
         modelBuilder.Entity("SkeinRss.Data.Category", b =>

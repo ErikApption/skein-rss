@@ -38,6 +38,29 @@ public class FeedItem
     public DateTime PublishedUtc { get; set; }
 }
 
+public enum InteractionKind
+{
+    /// <summary>The user opened the article. A signal of interest.</summary>
+    Opened = 1,
+
+    /// <summary>The user marked the article read without opening it. Not a signal of interest.</summary>
+    MarkedRead = 2,
+}
+
+/// <summary>
+/// Analytics: one row each time a user opens or marks read a story. The title and summary are those of the
+/// <see cref="FeedItem"/>. Rows go when the item is deleted by the retention cleanup.
+/// </summary>
+public class ArticleInteraction
+{
+    public long Id { get; set; }
+    public string UserId { get; set; } = "";
+    public long FeedItemId { get; set; }
+    public FeedItem? FeedItem { get; set; }
+    public InteractionKind Kind { get; set; }
+    public DateTime OccurredUtc { get; set; }
+}
+
 public class Category
 {
     public long Id { get; set; }

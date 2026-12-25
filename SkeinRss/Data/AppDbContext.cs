@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<FeedItem> FeedItems => Set<FeedItem>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<ArticleInteraction> ArticleInteractions => Set<ArticleInteraction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -31,6 +32,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             e.HasIndex(x => new { x.UserId, x.Name }).IsUnique();
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ArticleInteraction>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.Kind, x.OccurredUtc });
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.FeedItem).WithMany().HasForeignKey(x => x.FeedItemId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Subscription>(e =>

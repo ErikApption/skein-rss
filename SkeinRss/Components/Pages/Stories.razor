@@ -24,6 +24,11 @@
                 title="@(grid ? "List view" : "Tile view")" aria-pressed="@(grid ? "true" : "false")" OnClick="ToggleViewAsync">
             <Icon Name="@(grid ? "list" : "layout-grid")" />
         </Button>
+        <button type="button" role="switch" class="switch" aria-checked="@(unreadFirst ? "true" : "false")"
+                title="Show unread stories before read ones" @onclick="ToggleUnreadFirstAsync">
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span class="switch-label">Unread first</span>
+        </button>
         @if (Diagnostics.Value.Enabled)
         {
             @* A plain download link: the browser fetches the file with the sign-in cookie, outside the circuit. *@
@@ -79,14 +84,15 @@
     }
     else
     {
+        var shown = Arranged();
         <div class="stories @(grid ? "grid" : "")">
-            @foreach (var tile in tiles.Take(visible))
+            @foreach (var tile in shown.Take(visible))
             {
                 @if (tile.ShowDateHeader)
                 {
                     <h2 class="date-header">@tile.DateHeader</h2>
                 }
-                <StoryCard Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" OnMarkRead="MarkReadAsync" />
+                <StoryCard @key="tile.Id" Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" OnMarkRead="MarkReadAsync" />
             }
         </div>
 
@@ -107,6 +113,7 @@
 @code {
     private const int PageSize = 50;
     private const string ViewKey = "skein-view";
+    private const string UnreadFirstKey = "skein-unread-first";
 
     // Bound by the route templates. The page reads the id from the URL itself, because one instance serves all routes.
     [Parameter] public long Id { get; set; }
@@ -118,6 +125,10 @@
     private List<StoryTile>? tiles;
     private int visible = PageSize;
     private bool grid;
+    private bool unreadFirst;
+
+    /// <summary>Tile positions were taken before a change, so the next render slides the tiles to their new place.</summary>
+    private bool animateMove;
     private string? loadedKey;
     private CancellationTokenSource? cts;
 
@@ -153,6 +164,12 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (animateMove)
+        {
+            animateMove = false;
+            await TryJsAsync("skein.playTiles");
+        }
+
         if (!firstRender)
         {
             return;
@@ -160,9 +177,10 @@
         try
         {
             var saved = await Js.InvokeAsync<string?>("localStorage.getItem", ViewKey);
-            if (saved == "grid")
+            grid = saved == "grid";
+            unreadFirst = await Js.InvokeAsync<string?>("localStorage.getItem", UnreadFirstKey) == "true";
+            if (grid || unreadFirst)
             {
-                grid = true;
                 StateHasChanged();
             }
         }
@@ -183,6 +201,64 @@
         {
             // The choice holds for this session only.
         }
+    }
+
+    /// <summary>Remembers where the tiles are now. The next render slides them from there to where they end up.</summary>
+    private async Task RememberTilePositionsAsync() =>
+        animateMove = await TryJsAsync("skein.snapshotTiles");
+
+    private async Task<bool> TryJsAsync(string identifier)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync(identifier);
+            return true;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            // No animation. The tiles still end up in the right place.
+            return false;
+        }
+    }
+
+    private async Task ToggleUnreadFirstAsync()
+    {
+        await RememberTilePositionsAsync();
+        unreadFirst = !unreadFirst;
+        try
+        {
+            await Js.InvokeVoidAsync("localStorage.setItem", UnreadFirstKey, unreadFirst ? "true" : "false");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            // The choice holds for this session only.
+        }
+    }
+
+    /// <summary>
+    /// The tiles in display order. With unread first, read stories move behind the unread ones (each group keeps its
+    /// order), so a story drops down the list as soon as it is read. Day headers are placed again for the new order.
+    /// </summary>
+    private List<StoryTile> Arranged()
+    {
+        if (!unreadFirst || tiles is null)
+        {
+            return tiles ?? [];
+        }
+
+        // Saved lists have no day headers.
+        var hasHeaders = tiles.Any(t => t.ShowDateHeader);
+        var ordered = tiles.Where(t => !t.IsRead).Concat(tiles.Where(t => t.IsRead)).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var header = hasHeaders && (i == 0 || ordered[i - 1].DateHeader != ordered[i].DateHeader);
+            if (ordered[i].ShowDateHeader != header)
+            {
+                ordered[i] = ordered[i] with { ShowDateHeader = header };
+            }
+        }
+
+        return ordered;
     }
 
     protected override async Task OnInitializedAsync() => await ReloadForRouteAsync();
@@ -308,12 +384,14 @@
     private async Task OpenAsync(StoryTile tile)
     {
         await Reader.MarkReadAsync(tile);
+        await MoveIfReorderedAsync(tile);
         Replace(tile, tile with { IsRead = true });
     }
 
     private async Task MarkReadAsync(StoryTile tile)
     {
         await Reader.MarkReadWithoutOpeningAsync(tile);
+        await MoveIfReorderedAsync(tile);
         Replace(tile, tile with { IsRead = true });
     }
 
@@ -327,6 +405,15 @@
         }
 
         Replace(tile, tile with { IsReadLater = saved });
+    }
+
+    /// <summary>Reading an unread story moves it behind the unread ones when unread first is on.</summary>
+    private async Task MoveIfReorderedAsync(StoryTile tile)
+    {
+        if (unreadFirst && !tile.IsRead)
+        {
+            await RememberTilePositionsAsync();
+        }
     }
 
     private void Replace(StoryTile old, StoryTile updated)

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using SkeinRss.Data;
+using SkeinRss.Services.Analytics;
 using SkeinRss.Services.Feeds;
 using SkeinRss.Services.Search;
 
@@ -156,6 +158,7 @@ public sealed partial class ReaderService(
         await storage.EnsureLoadedAsync();
         State.MarkRead(ToSaved(tile));
         await storage.SaveAsync();
+        await RecordAsync(InteractionKind.Opened, [tile]);
     }
 
     public async Task MarkReadWithoutOpeningAsync(StoryTile tile)
@@ -163,6 +166,7 @@ public sealed partial class ReaderService(
         await storage.EnsureLoadedAsync();
         State.MarkRead([tile.Id]);
         await storage.SaveAsync();
+        await RecordAsync(InteractionKind.MarkedRead, [tile]);
     }
 
     public async Task<bool> ToggleReadLaterAsync(StoryTile tile)
@@ -178,6 +182,23 @@ public sealed partial class ReaderService(
         var tiles = await GetTilesAsync(selection, query, ct);
         State.MarkRead(tiles.Select(t => t.Id));
         await storage.SaveAsync();
+        await RecordAsync(InteractionKind.MarkedRead, [.. tiles.Where(t => !t.IsRead)]);
+    }
+
+    private async Task RecordAsync(InteractionKind kind, IReadOnlyCollection<StoryTile> tiles)
+    {
+        if (tiles.Count == 0)
+        {
+            return;
+        }
+
+        var userId = await user.RequireIdAsync();
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IInteractionRecorder>().RecordAsync(
+            userId,
+            kind,
+            [.. tiles.Select(t => t.Id)],
+            CancellationToken.None);
     }
 
     // ---- Following -------------------------------------------------------------------------

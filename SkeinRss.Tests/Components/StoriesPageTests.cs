@@ -441,4 +441,110 @@ public class StoriesPageTests : ComponentTests
         Reader.MarkedRead.Should().BeEmpty();
         cut.FindAll(".tile")[1].QuerySelector("button.mark-read").Should().BeNull();
     }
+
+    // ---- Unread first ----
+
+    private int JsCalls(string identifier) => Ctx.JSInterop.Invocations.Count(i => i.Identifier == identifier);
+
+    [Test]
+    public void Unread_first_is_off_by_default()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "Read one", isRead: true), Make.Tile(2, "Unread one")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        Titles(cut).Should().Equal("Read one", "Unread one");
+    }
+
+    [Test]
+    public void Unread_first_is_an_on_off_switch()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile()];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.Find("button[role=switch]").GetAttribute("aria-checked").Should().Be("false");
+        cut.Find("button[role=switch]").Click();
+        cut.Find("button[role=switch]").GetAttribute("aria-checked").Should().Be("true");
+        cut.Find("button[role=switch]").Click();
+        cut.Find("button[role=switch]").GetAttribute("aria-checked").Should().Be("false");
+    }
+
+    [Test]
+    public void Tiles_slide_to_their_new_place_when_a_story_is_read_with_unread_first_on()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "First"), Make.Tile(2, "Second")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.Find("button[role=switch]").Click();
+        cut.WaitForAssertion(() => JsCalls("skein.playTiles").Should().Be(1));
+
+        cut.FindAll(".tile")[0].QuerySelector("button.mark-read")!.Click();
+
+        cut.WaitForAssertion(() => JsCalls("skein.playTiles").Should().Be(2));
+        JsCalls("skein.snapshotTiles").Should().Be(2);
+    }
+
+    [Test]
+    public void Tiles_do_not_slide_when_unread_first_is_off()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "First"), Make.Tile(2, "Second")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.FindAll(".tile")[0].QuerySelector("button.mark-read")!.Click();
+
+        cut.WaitForAssertion(() => cut.FindAll(".tile")[0].ClassList.Should().Contain("read"));
+        JsCalls("skein.snapshotTiles").Should().Be(0);
+    }
+
+    [Test]
+    public void Unread_first_moves_read_stories_behind_unread_ones_in_order()
+    {
+        Reader.TileSource = (_, _) =>
+        [
+            Make.Tile(1, "A", isRead: true), Make.Tile(2, "B"), Make.Tile(3, "C", isRead: true), Make.Tile(4, "D"),
+        ];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.Find("button[role=switch]").Click();
+        Titles(cut).Should().Equal("B", "D", "A", "C");
+    }
+
+    [Test]
+    public void A_story_drops_below_the_unread_ones_as_soon_as_it_is_read()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "First"), Make.Tile(2, "Second"), Make.Tile(3, "Third")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.Find("button[role=switch]").Click();
+        cut.FindAll(".tile")[0].QuerySelector("button.mark-read")!.Click();
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Second", "Third", "First"));
+        cut.FindAll(".tile")[2].ClassList.Should().Contain("read");
+    }
+
+    [Test]
+    public void Turning_unread_first_off_restores_the_original_order()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "A", isRead: true), Make.Tile(2, "B")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.Find("button[role=switch]").Click();
+        cut.Find("button[role=switch]").Click();
+        Titles(cut).Should().Equal("A", "B");
+    }
+
+    [Test]
+    public void Unread_first_places_day_headers_again_for_the_new_order()
+    {
+        Reader.TileSource = (_, _) =>
+        [
+            Make.Tile(1, "Dec 23 read", isRead: true, header: true, dateHeader: "Dec 23, 2026"),
+            Make.Tile(2, "Dec 22 unread", header: true, dateHeader: "Dec 22, 2026"),
+        ];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.Find("button[role=switch]").Click();
+        cut.FindAll(".date-header").Select(h => h.TextContent.Trim()).Should().Equal("Dec 22, 2026", "Dec 23, 2026");
+        Titles(cut).Should().Equal("Dec 22 unread", "Dec 23 read");
+    }
 }

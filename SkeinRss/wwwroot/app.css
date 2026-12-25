@@ -159,6 +159,8 @@ a { color: inherit; }
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  /* Tiles move when a story is read. The page must stay where it is, not follow a tile. */
+  overflow-anchor: none;
   background: hsl(var(--background));
 }
 
@@ -212,6 +214,46 @@ a { color: inherit; }
 .icon-link:hover { background: hsl(var(--accent)); }
 .icon-link:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 
+/* On/off switch. The state is aria-checked, so screen readers and the style agree. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  height: 2.5rem;
+  padding: 0 .6rem;
+  margin-right: .25rem;
+  flex: none;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.switch:hover { background: hsl(var(--accent)); }
+.switch:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.switch-track {
+  position: relative;
+  width: 2rem;
+  height: 1.15rem;
+  border-radius: 999px;
+  background: hsl(var(--input));
+  transition: background .15s ease;
+}
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.15rem - 4px);
+  height: calc(1.15rem - 4px);
+  border-radius: 50%;
+  background: hsl(var(--background));
+  box-shadow: 0 1px 2px rgb(0 0 0 / .3);
+  transition: transform .15s ease;
+}
+.switch[aria-checked="true"] .switch-track { background: hsl(var(--primary)); }
+.switch[aria-checked="true"] .switch-thumb { transform: translateX(.85rem); }
 .notice { margin: 0 0 .5rem; font-size: .8rem; color: #b54708; }
 .dark .notice { color: #fdb022; }
 
@@ -431,6 +473,7 @@ a.cluster-item:hover .cluster-headline { text-decoration: underline; text-underl
   .menu-button { display: inline-flex; }
   .page, .page.wide { padding: 0 1rem 3rem; }
   .page-header .search { width: 140px; }
+  .switch-label { display: none; }
   .tile { grid-template-columns: 84px minmax(0, 1fr); gap: 14px; }
   .tile-thumb { width: 84px; height: 56px; }
   .sources-grid { grid-template-columns: 1fr; }

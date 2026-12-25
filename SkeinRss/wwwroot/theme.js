@@ -12,8 +12,42 @@
         },
         timeZone: function () {
             return Intl.DateTimeFormat().resolvedOptions().timeZone;
+        },
+        // Slides the story tiles to a new order (FLIP): snapshotTiles records where each tile is,
+        // and after the page has re-rendered playTiles moves each tile from its old place to its new one.
+        // The page keeps its scroll position. The user stays where they are and sees the tiles move.
+        snapshotTiles: function () {
+            var scroller = document.querySelector('.content');
+            tileSnapshot = { top: scroller ? scroller.scrollTop : 0, tiles: {} };
+            document.querySelectorAll('.stories .tile[data-story]').forEach(function (el) {
+                var r = el.getBoundingClientRect();
+                tileSnapshot.tiles[el.dataset.story] = { x: r.left, y: r.top };
+            });
+        },
+        playTiles: function () {
+            var snap = tileSnapshot;
+            tileSnapshot = null;
+            if (!snap) { return; }
+            var scroller = document.querySelector('.content');
+            if (scroller) { scroller.scrollTop = snap.top; }
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+            var vh = window.innerHeight;
+            function offscreen(top, height) { return top > 2 * vh || top + height < -vh; }
+            document.querySelectorAll('.stories .tile[data-story]').forEach(function (el) {
+                var old = snap.tiles[el.dataset.story];
+                if (!old) { return; }
+                var r = el.getBoundingClientRect();
+                var dx = old.x - r.left;
+                var dy = old.y - r.top;
+                if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { return; }
+                if (offscreen(r.top, r.height) && offscreen(old.y, r.height)) { return; }
+                el.animate(
+                    [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }],
+                    { duration: 350, easing: 'cubic-bezier(.2,.8,.2,1)' });
+            });
         }
     };
+    var tileSnapshot = null;
     // "Install app" button. Browsers that can install the site fire beforeinstallprompt; the button is
     // in App.razor, outside the Blazor root, and stays hidden until then.
     var installEvent = null;

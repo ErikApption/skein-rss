@@ -1,5 +1,5 @@
 @* One story. The same news from several feeds is one card: the major source on top, the others listed below. *@
-<article class="tile @(Tile.IsRead ? "read" : "")">
+<article class="tile @(Tile.IsRead ? "read" : "")" data-story="@Tile.Id">
     <div class="tile-thumb">
         @if (Tile.ImageUrl is not null)
         {
