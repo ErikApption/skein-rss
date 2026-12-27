@@ -78,7 +78,7 @@ public partial class DiagnosticsTests
         root.GetProperty("formatVersion").GetInt32().Should().Be(1);
         root.GetProperty("windowDays").GetInt32().Should().Be(7);
         var options = root.GetProperty("storyOptions");
-        foreach (var name in new[] { "enabled", "similarityThreshold", "maxHoursGap", "titleWeight", "categoryMode", "maxAlternates" })
+        foreach (var name in new[] { "enabled", "similarityThreshold", "clusterWindowDays", "titleWeight", "categoryMode", "maxAlternates" })
         {
             options.TryGetProperty(name, out _).Should().BeTrue(name);
         }

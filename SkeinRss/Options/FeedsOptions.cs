@@ -27,7 +27,11 @@ public class StoriesOptions
     /// related but different stories.
     /// </summary>
     public double SimilarityThreshold { get; set; } = 0.3;
-    public int MaxHoursGap { get; set; } = 48;
+    /// <summary>
+    /// How far apart in time the items of one story may be, in days. A story only takes an item published within this
+    /// time of its earliest and latest item. The default is a whole week.
+    /// </summary>
+    public int ClusterWindowDays { get; set; } = 7;
     public double TitleWeight { get; set; } = 3;
     public StoryCategoryMode CategoryMode { get; set; } = StoryCategoryMode.LeadItem;
     public int MaxAlternates { get; set; } = 10;

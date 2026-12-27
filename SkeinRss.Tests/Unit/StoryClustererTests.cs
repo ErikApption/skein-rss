@@ -44,14 +44,25 @@ public class StoryClustererTests
     }
 
     [Test]
-    public void Lead_prefers_an_item_with_an_image()
+    public void Lead_is_the_most_recent_item_even_when_an_older_one_has_an_image()
     {
         var story = Create().Cluster(SameStoryFromThreeOutlets()).Single();
 
-        story.LeadId.Should().Be(2);
+        story.LeadId.Should().Be(3);
+        story.AlternateIds.Should().Equal(2, 1);
         story.PublishedUtc.Should().Be(T0.AddMinutes(90));
     }
 
+    [Test]
+    public void Items_published_at_the_same_time_prefer_an_image_then_the_fuller_summary()
+    {
+        var story = Create().Cluster(
+        [
+            Item(1, 1, "Central bank raises interest rates to 5 percent", "The central bank raised rates.", 0),
+            Item(2, 2, "Interest rates raised by central bank amid inflation", "Inflation pressure pushed the central bank to raise rates.", 0, image: true),
+        ]).Single();
+        story.LeadId.Should().Be(2);
+    }
     [Test]
     public void Unrelated_items_stay_separate_even_when_they_share_generic_words()
     {
@@ -79,7 +90,7 @@ public class StoryClustererTests
     [Test]
     public void Items_far_apart_in_time_do_not_merge()
     {
-        var stories = Create(o => o.MaxHoursGap = 48).Cluster(
+        var stories = Create(o => o.ClusterWindowDays = 2).Cluster(
         [
             Item(1, 1, "Central bank raises interest rates", "Rates raised by central bank.", 0),
             Item(2, 2, "Central bank raises interest rates", "Rates raised by central bank.", 60 * 24 * 5),

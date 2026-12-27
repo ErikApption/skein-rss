@@ -9,7 +9,7 @@
     </div>
 
     <div class="tile-body">
-        <h3 class="tile-title">
+        <h3 class="tile-title" title="@Tile.Title">
             @if (Tile.Link is not null)
             {
                 <a href="@Tile.Link" target="_blank" rel="noopener noreferrer" @onclick="() => OpenAsync()">@Tile.Title</a>
@@ -32,6 +32,7 @@
 
         @if (Tile.HasAlternates)
         {
+            <div class="tile-also">Also in @AlsoIn</div>
             <div class="cluster" role="group" aria-label="Also reported by">
                 <ul>
                     @foreach (var other in Tile.Alternates.Take(VisibleOthers))
@@ -87,6 +88,11 @@
 
     /// <summary>Raised by "Mark as read": the story counts as read without being opened.</summary>
     [Parameter] public EventCallback<StoryTile> OnMarkRead { get; set; }
+
+    /// <summary>The other sources by name, for the one-line version shown in tile view.</summary>
+    private string AlsoIn =>
+        string.Join(", ", Tile.Alternates.Select(a => a.Source).Distinct().Take(2))
+        + (Tile.Alternates.Select(a => a.Source).Distinct().Count() > 2 ? $" +{Tile.Alternates.Select(a => a.Source).Distinct().Count() - 2}" : "");
 
     private Task OpenAsync() => OnOpen.InvokeAsync(Tile);
 

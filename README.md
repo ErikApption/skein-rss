@@ -89,8 +89,8 @@ volumes:
 
 1. `LuceneTermExtractor` turns each title and summary into terms with the [Lucene.NET](https://lucenenet.apache.org/) analyzers: Unicode tokenizing, the language's stop words and its stemmer. The language is guessed per item by counting stop words of English, German, French, Spanish, Italian, Portuguese, Dutch and Russian. English is the default. Chinese, Japanese and Korean are split into pairs of characters. HTML summaries are stripped first.
 2. Each item becomes an L2-normalized TF-IDF vector. Title terms count `Stories:TitleWeight` times (default 3) as much as summary terms.
-3. Items are processed oldest first. An item joins the story whose centroid is most similar (cosine), when that is at least `Stories:SimilarityThreshold`. It only joins when it is within `Stories:MaxHoursGap` of the story, and no item from the same feed is already in it.
-4. The major source (lead) is the item with a preview image, then the fullest summary, then the earliest. The others are newest first, up to `Stories:MaxAlternates`. A card shows three of them and folds the rest into "N more sources".
+3. Items are processed oldest first. An item joins the story whose centroid is most similar (cosine), when that is at least `Stories:SimilarityThreshold`. It only joins when it is within `Stories:ClusterWindowDays` (default 7, a whole week) of the story, and no item from the same feed is already in it.
+4. The major source (lead) is the most recent item. When several share the same time, the one with a preview image wins, then the fullest summary. The others are newest first, up to `Stories:MaxAlternates`. A card shows three of them and folds the rest into "N more sources".
 
 `Stories:CategoryMode` is `LeadItem` (cluster across all feeds, list the story under the lead's category) or `WithinCategory`.
 
@@ -116,7 +116,8 @@ Set these in `appsettings.json` or as environment variables (`Feeds__CacheTtl`, 
 | `Feeds:MaxSubscriptionsPerUser` | 500 | |
 | `Stories:Enabled` | `true` | When false, every item is its own story. |
 | `Stories:SimilarityThreshold` | 0.3 | Lower groups looser variants of a story and risks merging different stories. Higher keeps only near-identical headlines together. |
-| `Stories:MaxHoursGap` / `Stories:TitleWeight` / `Stories:MaxAlternates` | 48 / 3 / 10 | |
+| `Stories:ClusterWindowDays` | 7 | How many days apart the items of one story may be published. |
+| `Stories:TitleWeight` / `Stories:MaxAlternates` | 3 / 10 | |
 | `Stories:CategoryMode` | `LeadItem` | `LeadItem` or `WithinCategory`. |
 
 ## Docker image
