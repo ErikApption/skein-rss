@@ -385,14 +385,14 @@
     {
         await Reader.MarkReadAsync(tile);
         await MoveIfReorderedAsync(tile);
-        Replace(tile, tile with { IsRead = true });
+        Update(tile.Id, t => t with { IsRead = true });
     }
 
     private async Task MarkReadAsync(StoryTile tile)
     {
         await Reader.MarkReadWithoutOpeningAsync(tile);
         await MoveIfReorderedAsync(tile);
-        Replace(tile, tile with { IsRead = true });
+        Update(tile.Id, t => t with { IsRead = true });
     }
 
     private async Task ToggleReadLaterAsync(StoryTile tile)
@@ -400,11 +400,11 @@
         var saved = await Reader.ToggleReadLaterAsync(tile);
         if (selection.Kind == SelectionKind.ReadLater && !saved)
         {
-            tiles?.Remove(tile);
+            tiles?.RemoveAll(t => t.Id == tile.Id);
             return;
         }
 
-        Replace(tile, tile with { IsReadLater = saved });
+        Update(tile.Id, t => t with { IsReadLater = saved });
     }
 
     /// <summary>Reading an unread story moves it behind the unread ones when unread first is on.</summary>
@@ -416,15 +416,19 @@
         }
     }
 
-    private void Replace(StoryTile old, StoryTile updated)
+    /// <summary>
+    /// Changes one story of the list. The story is found by id, and the change is made to the list's own copy.
+    /// The tile a card hands back can be a different object: Arranged() copies tiles to move day headers,
+    /// and a reload replaces them all.
+    /// </summary>
+    private void Update(long id, Func<StoryTile, StoryTile> change)
     {
-        var index = tiles?.IndexOf(old) ?? -1;
+        var index = tiles?.FindIndex(t => t.Id == id) ?? -1;
         if (index >= 0)
         {
-            tiles![index] = updated;
+            tiles![index] = change(tiles[index]);
         }
     }
-
     private void ShowMore() => visible += PageSize;
 
     public void Dispose()

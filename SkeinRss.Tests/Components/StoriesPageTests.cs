@@ -547,4 +547,23 @@ public class StoriesPageTests : ComponentTests
         cut.FindAll(".date-header").Select(h => h.TextContent.Trim()).Should().Equal("Dec 22, 2026", "Dec 23, 2026");
         Titles(cut).Should().Equal("Dec 22 unread", "Dec 23 read");
     }
+    [Test]
+    public void A_story_whose_day_header_moved_can_still_be_marked_read()
+    {
+        // With unread first, C moves under the Dec 22 header and gets its own header, so the card holds a changed copy of the tile.
+        Reader.TileSource = (_, _) =>
+        [
+            Make.Tile(1, "A", isRead: true, header: true, dateHeader: "Dec 23, 2026"),
+            Make.Tile(2, "B", header: true, dateHeader: "Dec 22, 2026"),
+            Make.Tile(3, "C", dateHeader: "Dec 23, 2026"),
+        ];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.Find("button[role=switch]").Click();
+        Titles(cut).Should().Equal("B", "C", "A");
+        cut.FindAll(".tile")[1].QuerySelector("button.mark-read")!.Click();
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("B", "A", "C"));
+        cut.FindAll(".tile")[2].ClassList.Should().Contain("read");
+        cut.FindAll(".tile")[2].QuerySelector("button.mark-read").Should().BeNull();
+    }
 }
