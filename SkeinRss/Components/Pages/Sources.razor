@@ -13,9 +13,9 @@
     @if (!string.IsNullOrEmpty(status))
     {
         <div style="margin-bottom:1.25rem">
-            <Alert Variant="@(statusIsError ? AlertVariant.Destructive : AlertVariant.Default)">
-                <AlertDescription>@status</AlertDescription>
-            </Alert>
+            <BbAlert Variant="@(statusIsError ? AlertVariant.Danger : AlertVariant.Default)">
+                <BbAlertDescription>@status</BbAlertDescription>
+            </BbAlert>
         </div>
     }
 
@@ -25,17 +25,17 @@
             <h2 id="find-title" class="panel-title">Find feeds</h2>
 
             <div class="field">
-                <Label For="search">Search for feeds</Label>
-                <Input id="search" Type="search" Placeholder="For example: technology, space, football"
+                <BbLabel For="search">Search for feeds</BbLabel>
+                <BbInput UpdateTiming="UpdateTiming.Immediate" id="search" Type="InputType.Search" Placeholder="For example: technology, space, football"
                        Value="@searchText" ValueChanged="OnSearchChanged" />
             </div>
 
             @if (searching)
             {
                 <div style="display:grid;gap:.75rem">
-                    <Skeleton Class="h-12 w-full" />
-                    <Skeleton Class="h-12 w-full" />
-                    <Skeleton Class="h-12 w-full" />
+                    <BbSkeleton Class="h-12 w-full" />
+                    <BbSkeleton Class="h-12 w-full" />
+                    <BbSkeleton Class="h-12 w-full" />
                 </div>
             }
             else if (searchText.Trim().Length < 2)
@@ -67,7 +67,7 @@
                                 <div class="topics">
                                     @foreach (var topic in hit.Topics.Take(4))
                                     {
-                                        <Badge Variant="BadgeVariant.Secondary">@topic</Badge>
+                                        <BbBadge Variant="BadgeVariant.Secondary">@topic</BbBadge>
                                     }
                                     @if (hit.Subscribers > 0)
                                     {
@@ -75,23 +75,23 @@
                                     }
                                 </div>
                             </div>
-                            <Button Size="ButtonSize.Sm" Variant="@(alreadyFollowing ? ButtonVariant.Outline : ButtonVariant.Default)"
+                            <BbButton Size="ButtonSize.Small" Variant="@(alreadyFollowing ? ButtonVariant.Outline : ButtonVariant.Default)"
                                     Disabled="@(alreadyFollowing || busy)" OnClick="() => FollowAsync(hit.FeedUrl, hit.Topics)">
                                 @(alreadyFollowing ? "Following" : "Follow")
-                            </Button>
+                            </BbButton>
                         </li>
                     }
                 </ul>
             }
 
-            <Separator Class="my-4" />
+            <BbSeparator Class="my-4" />
 
             <div class="field">
-                <Label For="address">Or follow by address</Label>
+                <BbLabel For="address">Or follow by address</BbLabel>
                 <div class="row-form">
-                    <Input id="address" Placeholder="https://example.com or a feed URL"
+                    <BbInput UpdateTiming="UpdateTiming.Immediate" id="address" Placeholder="https://example.com or a feed URL"
                            Value="@feedUrl" ValueChanged="v => feedUrl = v ?? string.Empty" />
-                    <Button Disabled="busy" OnClick="FollowAddressAsync">Follow</Button>
+                    <BbButton Disabled="busy" OnClick="FollowAddressAsync">Follow</BbButton>
                 </div>
             </div>
         </section>
@@ -103,8 +103,8 @@
             @if (following is null)
             {
                 <div style="display:grid;gap:.75rem">
-                    <Skeleton Class="h-12 w-full" />
-                    <Skeleton Class="h-12 w-full" />
+                    <BbSkeleton Class="h-12 w-full" />
+                    <BbSkeleton Class="h-12 w-full" />
                 </div>
             }
             else if (following.Count == 0)
@@ -137,14 +137,14 @@
                     {
                         <p style="margin:0"><strong>@selected.Title</strong> <span class="meta">(@selected.CategoryName)</span></p>
                         <div class="row-form">
-                            <Input Placeholder="Category name" aria-label="Category name"
+                            <BbInput UpdateTiming="UpdateTiming.Immediate" Placeholder="Category name" AriaLabel="Category name"
                                    Value="@categoryName" ValueChanged="v => categoryName = v ?? string.Empty" />
-                            <Button Variant="ButtonVariant.Secondary" Disabled="busy" OnClick="MoveAsync">Move</Button>
+                            <BbButton Variant="ButtonVariant.Secondary" Disabled="busy" OnClick="MoveAsync">Move</BbButton>
                         </div>
                         <div>
-                            <Button Variant="ButtonVariant.Destructive" Disabled="busy" OnClick="UnfollowAsync">
-                                <Icon Name="trash" />Unfollow
-                            </Button>
+                            <BbButton Variant="ButtonVariant.Destructive" Disabled="busy" OnClick="UnfollowAsync">
+                                <LucideIcon Name="trash" Size="16" Class="icon" />Unfollow
+                            </BbButton>
                         </div>
                     }
                 </div>

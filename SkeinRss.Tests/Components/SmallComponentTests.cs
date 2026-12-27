@@ -1,3 +1,4 @@
+using BlazorBlueprint.Icons.Lucide.Components;
 using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
@@ -43,14 +44,18 @@ public class SourceIconTests : ComponentTests
 
 public class IconTests : ComponentTests
 {
+    // The Lucide icons the app draws. A name that Lucide does not have renders an empty svg.
     [TestCase("calendar")]
     [TestCase("plus")]
     [TestCase("bookmark")]
     [TestCase("clock")]
     [TestCase("rss")]
     [TestCase("list")]
+    [TestCase("layout-grid")]
+    [TestCase("check")]
     [TestCase("check-check")]
-    [TestCase("refresh")]
+    [TestCase("refresh-cw")]
+    [TestCase("download")]
     [TestCase("sun")]
     [TestCase("moon")]
     [TestCase("log-out")]
@@ -58,30 +63,10 @@ public class IconTests : ComponentTests
     [TestCase("trash")]
     public void Every_icon_the_app_uses_draws_something(string name)
     {
-        var cut = Ctx.Render<Icon>(p => p.Add(c => c.Name, name));
-
-        var svg = cut.Find("svg.icon");
-        svg.GetAttribute("aria-hidden").Should().Be("true");
-        svg.Children.Should().NotBeEmpty();
-    }
-
-    [Test]
-    public void An_unknown_name_gives_an_empty_icon_instead_of_failing()
-    {
-        var cut = Ctx.Render<Icon>(p => p.Add(c => c.Name, "no-such-icon"));
-
-        cut.Find("svg.icon").Children.Should().BeEmpty();
-    }
-
-    [Test]
-    public void Extra_classes_are_added()
-    {
-        var cut = Ctx.Render<Icon>(p => p.Add(c => c.Name, "sun").Add(c => c.Class, "icon-sun"));
-
-        cut.Find("svg").ClassList.Should().Contain(new[] { "icon", "icon-sun" });
+        var cut = Ctx.Render<LucideIcon>(p => p.Add(c => c.Name, name));
+        cut.Find("svg").InnerHtml.Should().NotBeNullOrWhiteSpace();
     }
 }
-
 public class RedirectToLoginTests : ComponentTests
 {
     [Test]

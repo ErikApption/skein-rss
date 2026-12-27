@@ -89,11 +89,11 @@ public class SidebarNavTests : ComponentTests
         var cut = Ctx.Render<SidebarNav>();
 
         cut.FindAll(".nav-item.feed").Should().BeEmpty();
-        cut.FindAll(".animate-pulse").Should().NotBeEmpty();
+        cut.FindAll("[class*='animate-pulse']").Should().NotBeEmpty();
 
         Reader.Gate.SetResult();
         cut.WaitForAssertion(() => cut.FindAll(".nav-item.feed").Should().HaveCount(2));
-        cut.FindAll(".animate-pulse").Should().BeEmpty();
+        cut.FindAll("[class*='animate-pulse']").Should().BeEmpty();
     }
 
     [Test]
@@ -118,7 +118,7 @@ public class SidebarNavTests : ComponentTests
         var cut = Ctx.Render<SidebarNav>();
 
         cut.FindAll(".nav-item.feed").Should().BeEmpty();
-        cut.FindAll(".animate-pulse").Should().BeEmpty();
+        cut.FindAll("[class*='animate-pulse']").Should().BeEmpty();
         cut.Find(".nav-item[href=sources]").Should().NotBeNull();
     }
 

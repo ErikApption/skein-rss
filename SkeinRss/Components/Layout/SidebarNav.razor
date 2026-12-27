@@ -4,27 +4,27 @@
 @inject IJSRuntime JS
 
 <div class="brand">
-    <span class="logo"><Icon Name="rss" /></span>
+    <span class="logo"><LucideIcon Name="rss" Size="16" Class="icon" /></span>
     <span>Skein RSS</span>
 </div>
 
 <nav class="nav">
-    <NavLink class="nav-item" href="" Match="NavLinkMatch.All" ActiveClass="active"><Icon Name="calendar" /><span>Today</span></NavLink>
-    <NavLink class="nav-item" href="sources" ActiveClass="active"><Icon Name="plus" /><span>Follow sources</span></NavLink>
+    <NavLink class="nav-item" href="" Match="NavLinkMatch.All" ActiveClass="active"><LucideIcon Name="calendar" Size="16" Class="icon" /><span>Today</span></NavLink>
+    <NavLink class="nav-item" href="sources" ActiveClass="active"><LucideIcon Name="plus" Size="16" Class="icon" /><span>Follow sources</span></NavLink>
 
     <div class="nav-gap"></div>
 
-    <NavLink class="nav-item" href="read-later" ActiveClass="active"><Icon Name="bookmark" /><span>Read later</span></NavLink>
-    <NavLink class="nav-item" href="recent" ActiveClass="active"><Icon Name="clock" /><span>Recently read</span></NavLink>
+    <NavLink class="nav-item" href="read-later" ActiveClass="active"><LucideIcon Name="bookmark" Size="16" Class="icon" /><span>Read later</span></NavLink>
+    <NavLink class="nav-item" href="recent" ActiveClass="active"><LucideIcon Name="clock" Size="16" Class="icon" /><span>Recently read</span></NavLink>
 
     <div class="nav-label">Feeds</div>
 
     @if (items is null)
     {
         <div style="display:grid;gap:.5rem;padding:.25rem .65rem">
-            <Skeleton Class="h-5 w-full" />
-            <Skeleton Class="h-5 w-full" />
-            <Skeleton Class="h-5 w-full" />
+            <BbSkeleton Class="h-5 w-full" />
+            <BbSkeleton Class="h-5 w-full" />
+            <BbSkeleton Class="h-5 w-full" />
         </div>
     }
     else
@@ -37,7 +37,7 @@
             }
             else if (item.Kind == SelectionKind.All)
             {
-                <NavLink class="nav-item" href="@item.Href" ActiveClass="active"><Icon Name="list" /><span>@item.Title</span></NavLink>
+                <NavLink class="nav-item" href="@item.Href" ActiveClass="active"><LucideIcon Name="list" Size="16" Class="icon" /><span>@item.Title</span></NavLink>
             }
             else
             {
@@ -49,12 +49,13 @@
 
 <div class="sidebar-footer">
     <span class="who" title="@email">@email</span>
-    <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" Class="theme-toggle" aria-label="Toggle dark mode"
+    <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" Class="theme-toggle" AriaLabel="Toggle dark mode"
             OnClick="ToggleThemeAsync">
-        <Icon Name="sun" Class="icon-sun" /><Icon Name="moon" Class="icon-moon" />
-    </Button>
-    <a href="account/logout" aria-label="Sign out" title="Sign out"
-       class="@ButtonVariants.GetClasses(ButtonVariant.Ghost, ButtonSize.Icon)"><Icon Name="log-out" /></a>
+        <LucideIcon Name="sun" Size="16" Class="icon icon-sun" /><LucideIcon Name="moon" Size="16" Class="icon icon-moon" />
+    </BbButton>
+    <BbButton Href="account/logout" Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" AriaLabel="Sign out" title="Sign out">
+        <LucideIcon Name="log-out" Size="16" Class="icon" />
+    </BbButton>
 </div>
 
 @code {

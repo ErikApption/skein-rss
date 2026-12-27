@@ -25,13 +25,13 @@
     <DataAnnotationsValidator />
     <label>
         Email
-        <Input name="Input.Email" Type="email" Value="@Input!.Email" autocomplete="username" required autofocus />
+        <BbInput Name="Input.Email" Type="InputType.Email" Value="@Input!.Email" autocomplete="username" required autofocus />
     </label>
     <label>
         Password
-        <Input name="Input.Password" Type="password" autocomplete="current-password" required />
+        <BbInput Name="Input.Password" Type="InputType.Password" autocomplete="current-password" required />
     </label>
-    <Button Type="submit" Class="w-full">Sign in</Button>
+    <BbButton Type="ButtonType.Submit" Class="w-full">Sign in</BbButton>
 </EditForm>
 
 @if (Auth.Value.AllowRegistration)

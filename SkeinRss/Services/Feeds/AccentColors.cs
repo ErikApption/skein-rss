@@ -6,7 +6,7 @@ namespace SkeinRss.Services.Feeds;
 /// <summary>Finds the main color of a feed icon, and adjusts it to read well as text on the light and dark themes.</summary>
 public static partial class AccentColors
 {
-    // Page backgrounds of the two themes (the ShadCn defaults): white, and hsl(240 10% 3.9%).
+    // Page backgrounds of the two themes (the zinc theme of Blazor Blueprint): white, and hsl(240 10% 3.9%).
     private const double LightBackground = 1.0;
     private static readonly double DarkBackground = Luminance(0x09, 0x09, 0x0b);
 

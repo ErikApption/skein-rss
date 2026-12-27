@@ -1,3 +1,4 @@
+using BlazorBlueprint.Components;
 using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
@@ -19,16 +20,16 @@ public abstract class ComponentTests
     protected NavigationManager Nav => Ctx.Services.GetRequiredService<NavigationManager>();
 
     /// <summary>
-    /// Types into an input and waits until the page shows the text. A component handles an input event a
-    /// moment after it is raised, so assertions made straight away could see the old state.
+    /// Types into a Blazor Blueprint input and waits until the page shows the text. The input reports typing
+    /// from JavaScript, so the test calls the same method the script would.
     /// </summary>
-    protected static void Type<T>(IRenderedComponent<T> cut, string selector, string text)
-        where T : IComponent
+    protected static void Type(IRenderedComponent<IComponent> cut, string selector, string text)
     {
-        cut.Find(selector).Input(text);
+        var input = cut.FindComponents<BbInput>().First(c => c.FindAll(selector).Count > 0);
+        // Not awaited: the script does not wait for the page to finish handling the text either.
+        _ = cut.InvokeAsync(() => input.Instance.JsOnInput(text));
         cut.WaitForAssertion(() => (cut.Find(selector).GetAttribute("value") ?? "").Should().Be(text));
     }
-
     [SetUp]
     public void CreateContext()
     {
@@ -36,6 +37,7 @@ public abstract class ComponentTests
         Reader = new FakeReader();
         Ctx.Services.AddSingleton<IReaderService>(Reader);
         Ctx.Services.AddScoped<CurrentUser>();
+        Ctx.Services.AddBlazorBlueprintComponents();
         Auth = Ctx.AddAuthorization();
         Auth.SetAuthorized("reader@example.test");
         Ctx.JSInterop.Mode = JSRuntimeMode.Loose;

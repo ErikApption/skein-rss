@@ -1,5 +1,5 @@
 # Skein RSS
-A self-hosted Open Source web feed reader built with Blazor on ASP.NET Core and [ShadCn.Blazor](https://www.shadcn-blazor.dev/) components.
+A self-hosted Open Source web feed reader built with Blazor on ASP.NET Core and [Blazor Blueprint](https://blazorblueprintui.com/) components.
 
 <img width="1190" height="965" alt="image" src="https://github.com/user-attachments/assets/989d30d8-2531-40db-9108-b4e289a1dd94" />
 

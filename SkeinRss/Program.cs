@@ -1,7 +1,7 @@
+using BlazorBlueprint.Components;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using ShadCn.Blazor.Components;
 using SkeinRss.Auth;
 using SkeinRss.Components;
 using SkeinRss.Data;
@@ -70,7 +70,7 @@ if (!string.IsNullOrWhiteSpace(keysPath))
 // Sign-in pages are static server-side rendered. The reader runs on Interactive Server. See Components/App.razor.
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddCascadingAuthenticationState();
-builder.Services.AddShadCnBlazorComponents();
+builder.Services.AddBlazorBlueprintComponents();
 builder.Services.AddReader();
 
 // --- Feed services --------------------------------------------------------------------------

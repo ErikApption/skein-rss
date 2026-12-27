@@ -17,13 +17,13 @@
     <div class="page-header">
         <h1>@selection.Title</h1>
         <div class="search">
-            <Input Type="search" Placeholder="Search stories" Value="@query" ValueChanged="OnQueryChanged"
-                   aria-label="Search stories" />
+            <BbInput UpdateTiming="UpdateTiming.Immediate" Type="InputType.Search" Placeholder="Search stories" Value="@query" ValueChanged="OnQueryChanged"
+                   AriaLabel="Search stories" />
         </div>
-        <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" aria-label="@(grid ? "List view" : "Tile view")"
+        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" AriaLabel="@(grid ? "List view" : "Tile view")"
                 title="@(grid ? "List view" : "Tile view")" aria-pressed="@(grid ? "true" : "false")" OnClick="ToggleViewAsync">
-            <Icon Name="@(grid ? "list" : "layout-grid")" />
-        </Button>
+            <LucideIcon Name="@(grid ? "list" : "layout-grid")" Size="16" Class="icon" />
+        </BbButton>
         <button type="button" role="switch" class="switch" aria-checked="@(unreadFirst ? "true" : "false")"
                 title="Show unread stories before read ones" @onclick="ToggleUnreadFirstAsync">
             <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -34,17 +34,17 @@
             @* A plain download link: the browser fetches the file with the sign-in cookie, outside the circuit. *@
             <a class="icon-link" href="diagnostics/items.json" download data-enhance-nav="false"
                aria-label="Download items as JSON (diagnostics)" title="Download items as JSON (diagnostics)">
-                <Icon Name="download" />
+                <LucideIcon Name="download" Size="16" Class="icon" />
             </a>
         }
-        <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" aria-label="Mark all as read" title="Mark all as read"
+        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" AriaLabel="Mark all as read" title="Mark all as read"
                 OnClick="MarkAllReadAsync">
-            <Icon Name="check-check" />
-        </Button>
-        <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" aria-label="Refresh" title="Refresh"
+            <LucideIcon Name="check-check" Size="16" Class="icon" />
+        </BbButton>
+        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" AriaLabel="Refresh" title="Refresh"
                 OnClick="RefreshAsync">
-            <Icon Name="refresh" />
-        </Button>
+            <LucideIcon Name="refresh-cw" Size="16" Class="icon" />
+        </BbButton>
     </div>
 
     @if (!string.IsNullOrEmpty(notice))
@@ -54,26 +54,26 @@
 
     @if (error is not null)
     {
-        <Alert Variant="AlertVariant.Destructive">
-            <AlertTitle>The stories could not be loaded</AlertTitle>
-            <AlertDescription>
+        <BbAlert Variant="AlertVariant.Danger">
+            <BbAlertTitle>The stories could not be loaded</BbAlertTitle>
+            <BbAlertDescription>
                 @error
                 <div style="margin-top:.75rem">
-                    <Button Size="ButtonSize.Sm" OnClick="RefreshAsync">Try again</Button>
+                    <BbButton Size="ButtonSize.Small" OnClick="RefreshAsync">Try again</BbButton>
                 </div>
-            </AlertDescription>
-        </Alert>
+            </BbAlertDescription>
+        </BbAlert>
     }
     else if (tiles is null)
     {
         @for (var i = 0; i < 5; i++)
         {
             <div class="skeleton-row">
-                <Skeleton Class="h-16 w-full" />
+                <BbSkeleton Class="h-16 w-full" />
                 <div style="display:grid;gap:.5rem">
-                    <Skeleton Class="h-5 w-full" />
-                    <Skeleton Class="h-4 w-full" />
-                    <Skeleton Class="h-4 w-full" />
+                    <BbSkeleton Class="h-5 w-full" />
+                    <BbSkeleton Class="h-4 w-full" />
+                    <BbSkeleton Class="h-4 w-full" />
                 </div>
             </div>
         }
@@ -99,7 +99,7 @@
         @if (tiles.Count > visible)
         {
             <div class="more">
-                <Button Variant="ButtonVariant.Outline" OnClick="ShowMore">Show more</Button>
+                <BbButton Variant="ButtonVariant.Outline" OnClick="ShowMore">Show more</BbButton>
             </div>
         }
     }

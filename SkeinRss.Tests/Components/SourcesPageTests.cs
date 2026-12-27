@@ -246,7 +246,7 @@ public class SourcesPageTests : ComponentTests
         AddressButton(cut).Click();
 
         Status(cut).Should().Be("No RSS or Atom feed was found at this address.");
-        cut.Find("[role=alert]").ClassList.Should().Contain(c => c.Contains("destructive"), "a failure is styled as an error");
+        cut.Find("[role=alert]").ClassList.Should().Contain(c => c.Contains("alert-danger"), "a failure is styled as an error");
         cut.Find("#address").GetAttribute("value").Should().Be("example.com");
         FollowingRows(cut).Should().BeEmpty();
     }

@@ -29,7 +29,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <!-- Only the EF Core model: the schema still has the OpenIddict tables. -->
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
-    <PackageReference Include="ShadCn.Blazor.Components" />
+    <PackageReference Include="BlazorBlueprint.Components" />
+    <PackageReference Include="BlazorBlueprint.Icons.Lucide" />
     <!-- Decodes feed icons (PNG, ICO, JPEG, GIF, WebP) to find their main color. -->
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />

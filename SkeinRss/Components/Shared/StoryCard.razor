@@ -56,14 +56,14 @@
         }
 
         <div class="tile-actions">
-            <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" OnClick="ToggleReadLaterAsync">
-                <Icon Name="bookmark" />@(Tile.IsReadLater ? "Saved" : "Save for later")
-            </Button>
+            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="ToggleReadLaterAsync">
+                <LucideIcon Name="bookmark" Size="16" Class="icon" />@(Tile.IsReadLater ? "Saved" : "Save for later")
+            </BbButton>
             @if (!Tile.IsRead)
             {
-                <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm" Class="mark-read" OnClick="MarkReadAsync">
-                    <Icon Name="check" />Mark as read
-                </Button>
+                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="mark-read" OnClick="MarkReadAsync">
+                    <LucideIcon Name="check" Size="16" Class="icon" />Mark as read
+                </BbButton>
             }
         </div>
     </div>
