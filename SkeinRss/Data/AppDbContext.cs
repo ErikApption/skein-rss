@@ -37,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         builder.Entity<ArticleInteraction>(e =>
         {
             e.HasIndex(x => new { x.UserId, x.Kind, x.OccurredUtc });
+            e.HasIndex(x => new { x.UserId, x.FeedItemId });
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.FeedItem).WithMany().HasForeignKey(x => x.FeedItemId).OnDelete(DeleteBehavior.Cascade);
         });

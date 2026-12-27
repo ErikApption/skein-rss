@@ -45,11 +45,16 @@ public enum InteractionKind
 
     /// <summary>The user marked the article read without opening it. Not a signal of interest.</summary>
     MarkedRead = 2,
+    /// <summary>The user saved the article for later. Removing it from the list deletes the row.</summary>
+    SavedForLater = 3,
 }
 
 /// <summary>
-/// Analytics: one row each time a user opens or marks read a story. The title and summary are those of the
-/// <see cref="FeedItem"/>. Rows go when the item is deleted by the retention cleanup.
+/// One row each time a user opens, marks read or saves an article. It is both the analytics log and the reading state:
+/// an article is read when it has an <see cref="InteractionKind.Opened"/> or <see cref="InteractionKind.MarkedRead"/> row,
+/// saved when it has a <see cref="InteractionKind.SavedForLater"/> row, and the recently read list is the latest
+/// opened rows. The state is on the server, so all of a user's devices share it. Rows go when the retention cleanup
+/// deletes the item, except that saved items are kept (see <see cref="SkeinRss.Services.Feeds.FeedRefreshService"/>).
 /// </summary>
 public class ArticleInteraction
 {

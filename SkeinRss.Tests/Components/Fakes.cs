@@ -7,7 +7,16 @@ public sealed class FakeReader : IReaderService
 {
     public event Action? SourcesChanged;
     public event Action? StoriesChanged;
+    public event Action? StateChanged;
     public void RaiseStoriesChanged() => StoriesChanged?.Invoke();
+    public void RaiseStateChanged() => StateChanged?.Invoke();
+    public int StateRefreshes { get; private set; }
+
+    public Task RefreshStateAsync()
+    {
+        StateRefreshes++;
+        return Task.CompletedTask;
+    }
 
     // ---- Reading ----
     public IReadOnlyList<SidebarItem> Sidebar { get; set; } = [];

@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using SkeinRss.Data;
-using SkeinRss.Services.Analytics;
 using SkeinRss.Services.Feeds;
 using SkeinRss.Services.Search;
 
@@ -11,7 +10,8 @@ namespace SkeinRss.Reader;
 
 /// <summary>
 /// What the web UI reads and changes. Turns the server's updates into sidebar entries and story tiles,
-/// applies the read state kept in the browser, and wraps following and searching.
+/// applies the read state kept on the server, and wraps following and searching.
+/// Changes made on another device of the same user arrive through <see cref="IUserChangeNotifier"/>.
 /// One instance lives as long as the user's circuit.
 /// </summary>
 public interface IReaderService
@@ -25,6 +25,12 @@ public interface IReaderService
     /// </summary>
     event Action? StoriesChanged;
 
+    /// <summary>
+    /// Raised when another device of the user changed what is read or saved. The state is already updated, so the
+    /// next read of the tiles shows it. Raised on a background thread.
+    /// </summary>
+    event Action? StateChanged;
+
     Task<IReadOnlyList<SidebarItem>> GetSidebarAsync(CancellationToken ct);
     Task<IReadOnlyList<StoryTile>> GetTilesAsync(Selection selection, string query, CancellationToken ct);
 
@@ -33,6 +39,9 @@ public interface IReaderService
 
     /// <summary>Drops the cached updates so the next read asks the server again.</summary>
     void Invalidate();
+
+    /// <summary>Loads the reading state from the server again, for example after the connection was lost.</summary>
+    Task RefreshStateAsync();
 
     Task MarkReadAsync(StoryTile tile);
 
@@ -52,6 +61,8 @@ public sealed partial class ReaderService(
     IServiceScopeFactory scopes,
     CurrentUser user,
     ReaderStateStorage storage,
+    IReaderStateStore store,
+    IUserChangeNotifier changes,
     IFeedUpdateNotifier notifier,
     TimeProvider time) : IReaderService, IDisposable
 {
@@ -72,6 +83,15 @@ public sealed partial class ReaderService(
 
     public event Action? SourcesChanged;
     public event Action? StoriesChanged;
+    public event Action? StateChanged;
+
+    /// <summary>Tells the other circuits of the user that this one made a change, and which one it was.</summary>
+    private readonly Guid _origin = Guid.NewGuid();
+
+    /// <summary>Changes and refreshes of the state take turns, so a refresh cannot undo a change made while it loads.</summary>
+    private readonly SemaphoreSlim _stateLock = new(1, 1);
+    private string? _userId;
+    private bool _listeningToUser;
 
     /// <summary>The feeds of the last load. Updates to other feeds are not this user's business.</summary>
     private HashSet<long> _feedIds = [];
@@ -102,7 +122,7 @@ public sealed partial class ReaderService(
 
     public async Task<IReadOnlyList<StoryTile>> GetTilesAsync(Selection selection, string query, CancellationToken ct)
     {
-        await storage.EnsureLoadedAsync();
+        await EnsureStateAsync();
 
         IEnumerable<StoryData> stories;
         var byDate = true;
@@ -153,54 +173,135 @@ public sealed partial class ReaderService(
         }
     }
 
+    public async Task RefreshStateAsync()
+    {
+        await _stateLock.WaitAsync();
+        try
+        {
+            await storage.RefreshAsync();
+        }
+        finally
+        {
+            _stateLock.Release();
+        }
+
+        StateChanged?.Invoke();
+    }
+
     public async Task MarkReadAsync(StoryTile tile)
     {
-        await storage.EnsureLoadedAsync();
-        State.MarkRead(ToSaved(tile));
-        await storage.SaveAsync();
-        await RecordAsync(InteractionKind.Opened, [tile]);
+        await EnsureStateAsync();
+        await ChangeStateAsync(
+            userId => store.OpenAsync(userId, tile.Id, [.. tile.Alternates.Select(a => a.Id)], CancellationToken.None),
+            () => State.MarkRead(ToSaved(tile), AllIds(tile)));
     }
 
     public async Task MarkReadWithoutOpeningAsync(StoryTile tile)
     {
-        await storage.EnsureLoadedAsync();
-        State.MarkRead([tile.Id]);
-        await storage.SaveAsync();
-        await RecordAsync(InteractionKind.MarkedRead, [tile]);
+        await EnsureStateAsync();
+        await ChangeStateAsync(
+            userId => store.MarkReadAsync(userId, AllIds(tile), CancellationToken.None),
+            () => State.MarkRead(AllIds(tile)));
     }
 
     public async Task<bool> ToggleReadLaterAsync(StoryTile tile)
     {
-        await storage.EnsureLoadedAsync();
-        var saved = State.ToggleReadLater(ToSaved(tile));
-        await storage.SaveAsync();
+        await EnsureStateAsync();
+        var saved = false;
+        await ChangeStateAsync(
+            async userId => saved = await store.ToggleReadLaterAsync(userId, tile.Id, CancellationToken.None),
+            () => State.SetReadLater(ToSaved(tile), saved));
         return saved;
     }
 
     public async Task MarkAllReadAsync(Selection selection, string query, CancellationToken ct)
     {
         var tiles = await GetTilesAsync(selection, query, ct);
-        State.MarkRead(tiles.Select(t => t.Id));
-        await storage.SaveAsync();
-        await RecordAsync(InteractionKind.MarkedRead, [.. tiles.Where(t => !t.IsRead)]);
+        var ids = tiles.SelectMany(AllIds).ToList();
+        await ChangeStateAsync(
+            userId => store.MarkReadAsync(userId, ids, CancellationToken.None),
+            () => State.MarkRead(ids));
     }
 
-    private async Task RecordAsync(InteractionKind kind, IReadOnlyCollection<StoryTile> tiles)
+    /// <summary>
+    /// Saves a change on the server, applies it to this circuit's copy, and tells the user's other devices.
+    /// The server goes first, so this circuit never shows state the server does not have.
+    /// </summary>
+    private async Task ChangeStateAsync(Func<string, Task> saveOnServer, Action applyHere)
     {
-        if (tiles.Count == 0)
+        var userId = await user.RequireIdAsync();
+        await _stateLock.WaitAsync();
+        try
+        {
+            await saveOnServer(userId);
+            applyHere();
+        }
+        finally
+        {
+            _stateLock.Release();
+        }
+
+        changes.Publish(new UserChange(userId, UserChangeKind.State, _origin));
+    }
+
+    /// <summary>A story is read as a whole: its lead and every other source.</summary>
+    private static IReadOnlyCollection<long> AllIds(StoryTile tile) =>
+        [tile.Id, .. tile.Alternates.Select(a => a.Id)];
+
+    /// <summary>Loads the state, and starts hearing about changes from the user's other devices.</summary>
+    private async Task EnsureStateAsync()
+    {
+        await storage.EnsureLoadedAsync();
+        await ListenToUserAsync();
+    }
+
+    private async Task ListenToUserAsync()
+    {
+        var userId = await user.RequireIdAsync();
+        lock (_gate)
+        {
+            if (_listeningToUser)
+            {
+                return;
+            }
+
+            _userId = userId;
+            _listeningToUser = true;
+            changes.Changed += OnUserChanged;
+        }
+    }
+
+    private void OnUserChanged(UserChange change)
+    {
+        if (change.UserId != _userId || change.Origin == _origin)
         {
             return;
         }
 
-        var userId = await user.RequireIdAsync();
-        await using var scope = scopes.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IInteractionRecorder>().RecordAsync(
-            userId,
-            kind,
-            [.. tiles.Select(t => t.Id)],
-            CancellationToken.None);
+        if (change.Kind == UserChangeKind.State)
+        {
+            _ = RefreshStateQuietlyAsync();
+            return;
+        }
+
+        // Another device changed what the user follows. The cached stories and the sidebar are out of date.
+        Invalidate();
+        SourcesChanged?.Invoke();
+        StoriesChanged?.Invoke();
     }
 
+    /// <summary>Runs on a change from another device, where nobody waits for the result and nobody can handle an error.</summary>
+    private async Task RefreshStateQuietlyAsync()
+    {
+        try
+        {
+            await RefreshStateAsync();
+        }
+        catch (Exception)
+        {
+            // The next change or reconnect loads the state again.
+        }
+    }
     // ---- Following -------------------------------------------------------------------------
 
     public async Task<IReadOnlyList<SearchHit>> SearchAsync(string query, CancellationToken ct)
@@ -242,7 +343,7 @@ public sealed partial class ReaderService(
     public async Task<FollowedSource> FollowAsync(string url, IEnumerable<string> topics, CancellationToken ct)
     {
         var added = await ManageAsync((userId, m, token) => m.AddAsync(userId, url, topics, null, token), ct);
-        Changed();
+        await ChangedAsync();
         return ToSource(added);
     }
 
@@ -253,13 +354,13 @@ public sealed partial class ReaderService(
             await m.RemoveAsync(userId, subscriptionId, token);
             return true;
         }, ct);
-        Changed();
+        await ChangedAsync();
     }
 
     public async Task<FollowedSource> SetCategoryAsync(long subscriptionId, string categoryName, CancellationToken ct)
     {
         var moved = await ManageAsync((userId, m, token) => m.SetCategoryAsync(userId, subscriptionId, categoryName, token), ct);
-        Changed();
+        await ChangedAsync();
         return ToSource(moved);
     }
 
@@ -277,10 +378,11 @@ public sealed partial class ReaderService(
         }
     }
 
-    private void Changed()
+    private async Task ChangedAsync()
     {
         Invalidate();
         SourcesChanged?.Invoke();
+        changes.Publish(new UserChange(await user.RequireIdAsync(), UserChangeKind.Sources, _origin));
     }
 
     // ---- Updates ---------------------------------------------------------------------------
@@ -327,6 +429,7 @@ public sealed partial class ReaderService(
     private async Task<ReaderUpdates> LoadAsync()
     {
         var userId = await user.RequireIdAsync();
+        await ListenToUserAsync();
         lock (_gate)
         {
             if (!_listening)
@@ -362,6 +465,12 @@ public sealed partial class ReaderService(
     {
         lock (_gate)
         {
+            if (_listeningToUser)
+            {
+                changes.Changed -= OnUserChanged;
+                _listeningToUser = false;
+            }
+
             if (_listening)
             {
                 notifier.FeedsUpdated -= OnFeedsUpdated;
@@ -462,7 +571,7 @@ public sealed partial class ReaderService(
                 AgeFormatter.FormatAge(now - lead.Published),
                 local.ToString("MMM d, yyyy", DateCulture),
                 byDate && previousDay != day,
-                State.IsRead(lead.Id),
+                State.IsRead(lead.Id) || story.Alternates.Any(a => State.IsRead(a.Id)),
                 State.IsReadLater(lead.Id),
                 story.Alternates.Select(a => a with { Age = AgeFormatter.FormatAge(now - a.Published) }).ToList(),
                 lead.AccentColor));

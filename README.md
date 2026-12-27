@@ -21,7 +21,7 @@ I decided to build this reader because:
 - Follow sources by searching Feedly's public index or by feed or site address, and move them between categories.
 - Inter, self-hosted.
 
-Read, saved and recently read lists are kept in the browser (`localStorage`), per account. The database has no table for them, so they do not follow you to another browser.
+Read, saved and recently read lists are kept on the server, per account, in the `ArticleInteractions` table (opened, marked read, saved for later). Every device you are signed in on shows the same state, and a change on one device appears on the others within a moment. Following or unfollowing a source updates the other devices too. This works inside one server process; running several instances would need a shared channel for the change notices. Saved stories are kept past `Feeds:RetentionDays`. State that older versions kept in the browser is moved to the server the first time you open the app.
 
 ## Clustered items
 When several outlets cover the same event, a plain feed reader shows you the same story once per outlet. Skein RSS groups those items into a single card:
@@ -77,7 +77,7 @@ volumes:
 | Path | What it is |
 | --- | --- |
 | `SkeinRss/Components` | Razor pages and layout. `Pages/Stories`, `Pages/Sources`, `Shared/StoryCard`, `Layout/SidebarNav`, `Account/*` |
-| `SkeinRss/Reader` | What the UI reads and changes. Turns updates into story cards and applies the browser-side read state |
+| `SkeinRss/Reader` | What the UI reads and changes. Turns updates into story cards and applies the read state kept on the server, and tells your other devices about changes |
 | `SkeinRss/Services` | Feed fetching and refresh, story clustering, subscriptions, updates |
 | `SkeinRss/Data` | EF Core model and migrations (SQLite) |
 | `SkeinRss.Tests/Components` | bUnit tests of the components and pages |

@@ -1,45 +1,27 @@
-using System.Security.Claims;
-using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 
 namespace SkeinRss.Reader;
 
-/// <summary>The signed-in user of the current circuit.</summary>
-#pragma warning disable BL0013 // Sign-in uses a cookie set before the circuit starts, so the user never changes during a circuit.
-public sealed class CurrentUser(AuthenticationStateProvider provider)
+/// <summary>
+/// The reading state of the signed-in user for this circuit: loaded from the server, and refreshed when another
+/// device changes it. Also the browser's time zone, which only the browser knows.
+/// </summary>
+public sealed class ReaderStateStorage(IJSRuntime js, CurrentUser user, IReaderStateStore store)
 {
-    public async Task<ClaimsPrincipal> GetPrincipalAsync() => (await provider.GetAuthenticationStateAsync()).User;
+    /// <summary>Where older versions kept the state, one entry per user. It is moved to the server once.</summary>
+    private const string LegacyKeyPrefix = "skein-reader-";
 
-    /// <summary>The Identity id of the user. All subscriptions and categories are scoped by it.</summary>
-    public async Task<string> RequireIdAsync()
-    {
-        var user = await GetPrincipalAsync();
-        return user.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new ReaderException("You are not signed in.");
-    }
-
-    public async Task<string?> GetEmailAsync()
-    {
-        var user = await GetPrincipalAsync();
-        return user.FindFirstValue(ClaimTypes.Email)
-            ?? user.Identity?.Name;
-    }
-}
-#pragma warning restore BL0013
-
-/// <summary>Keeps <see cref="ReaderState"/> in the browser's localStorage, one entry per user.</summary>
-public sealed class ReaderStateStorage(IJSRuntime js, CurrentUser user)
-{
     private readonly SemaphoreSlim _loading = new(1, 1);
     private bool _loaded;
-    private string _key = "";
 
     public ReaderState State { get; } = new();
 
     /// <summary>The browser's time zone, for day headers. Falls back to UTC when it is unknown.</summary>
     public TimeZoneInfo TimeZone { get; private set; } = TimeZoneInfo.Utc;
 
-    /// <summary>Loads the stored state once. Needs a connected circuit because it uses JS interop.</summary>
+    public bool IsLoaded => _loaded;
+
+    /// <summary>Loads the state once. Needs a connected circuit because it uses JS interop.</summary>
     public async Task EnsureLoadedAsync()
     {
         if (_loaded)
@@ -55,29 +37,10 @@ public sealed class ReaderStateStorage(IJSRuntime js, CurrentUser user)
                 return;
             }
 
-            _key = "skein-reader-" + await user.RequireIdAsync();
-            try
-            {
-                State.Load(await js.InvokeAsync<string?>("localStorage.getItem", _key));
-            }
-            catch (Exception ex) when (ex is JSException or JSDisconnectedException)
-            {
-                // Storage is blocked or the circuit is gone. Start empty.
-            }
-
-            try
-            {
-                var zone = await js.InvokeAsync<string?>("skein.timeZone");
-                if (!string.IsNullOrEmpty(zone))
-                {
-                    TimeZone = TimeZoneInfo.FindSystemTimeZoneById(zone);
-                }
-            }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or JSException or JSDisconnectedException)
-            {
-                // Keep UTC.
-            }
-
+            var userId = await user.RequireIdAsync();
+            await MoveBrowserStateToServerAsync(userId);
+            State.Replace(await store.LoadAsync(userId, CancellationToken.None));
+            TimeZone = await ReadTimeZoneAsync();
             _loaded = true;
         }
         finally
@@ -86,16 +49,50 @@ public sealed class ReaderStateStorage(IJSRuntime js, CurrentUser user)
         }
     }
 
-    public async Task SaveAsync()
+    /// <summary>Loads the state again, because another device changed it. Does nothing before the first load.</summary>
+    public async Task RefreshAsync()
     {
-        await EnsureLoadedAsync();
+        if (!_loaded)
+        {
+            return;
+        }
+
+        State.Replace(await store.LoadAsync(await user.RequireIdAsync(), CancellationToken.None));
+    }
+
+    /// <summary>Older versions kept the state in localStorage. Hand it to the server, then remove it from the browser.</summary>
+    private async Task MoveBrowserStateToServerAsync(string userId)
+    {
+        var key = LegacyKeyPrefix + userId;
         try
         {
-            await js.InvokeVoidAsync("localStorage.setItem", _key, State.ToJson());
+            var json = await js.InvokeAsync<string?>("localStorage.getItem", key);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return;
+            }
+
+            var legacy = new ReaderState();
+            legacy.Load(json);
+            await store.ImportAsync(userId, legacy.ToSnapshot(), CancellationToken.None);
+            await js.InvokeVoidAsync("localStorage.removeItem", key);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)
         {
-            // Storage is full, blocked, or the circuit is gone. The state stays in memory for this session.
+            // Storage is blocked or the circuit is gone. The server state is used as it is.
+        }
+    }
+
+    private async Task<TimeZoneInfo> ReadTimeZoneAsync()
+    {
+        try
+        {
+            var zone = await js.InvokeAsync<string?>("skein.timeZone");
+            return string.IsNullOrEmpty(zone) ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(zone);
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or JSException or JSDisconnectedException)
+        {
+            return TimeZoneInfo.Utc;
         }
     }
 }

@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using SkeinRss.Data;
 using SkeinRss.Reader;
-using SkeinRss.Services.Analytics;
 using SkeinRss.Services.Feeds;
 
 namespace SkeinRss.Tests.Unit;
@@ -166,6 +165,9 @@ public class ReaderServiceTests
                 case "localStorage.setItem":
                     Storage[(string)args![0]!] = (string)args[1]!;
                     break;
+                case "localStorage.removeItem":
+                    Storage.Remove((string)args![0]!);
+                    break;
                 case "skein.timeZone":
                     result = timeZone;
                     break;
@@ -228,21 +230,82 @@ public class ReaderServiceTests
         public required ServiceProvider Provider { get; init; }
         public IReaderService Reader => Provider.GetRequiredService<IReaderService>();
         public IFeedUpdateNotifier Notifier => Provider.GetRequiredService<IFeedUpdateNotifier>();
-        public required FakeRecorder Recorder { get; init; }
+        public required FakeStore Store { get; init; }
+
+        /// <summary>A second circuit of the same user, as a second device would have.</summary>
+        public IReaderService OtherDevice() => Provider.CreateScope().ServiceProvider.GetRequiredService<IReaderService>();
     }
 
-    private sealed class FakeRecorder : IInteractionRecorder
+    /// <summary>The server's copy of the reading state, in memory. Shared by every harness in a test that should see the same server.</summary>
+    private sealed class FakeStore(Func<long, SavedArticle?> catalog) : IReaderStateStore
     {
-        public List<(string UserId, InteractionKind Kind, long FeedItemId)> Calls { get; } = [];
+        private readonly HashSet<long> _read = [];
+        private readonly List<SavedArticle> _readLater = [];
+        private readonly List<SavedArticle> _recent = [];
 
-        public Task RecordAsync(string userId, InteractionKind kind, IReadOnlyCollection<long> feedItemIds, CancellationToken ct)
+        /// <summary>What was recorded, in order: the interactions that would be rows on the server.</summary>
+        public List<(InteractionKind Kind, long ItemId)> Calls { get; } = [];
+
+        public Task<ReaderSnapshot> LoadAsync(string userId, CancellationToken ct) =>
+            Task.FromResult(new ReaderSnapshot(_read.ToHashSet(), [.. _readLater], [.. _recent]));
+
+        public Task OpenAsync(string userId, long leadItemId, IReadOnlyCollection<long> otherItemIds, CancellationToken ct)
         {
-            Calls.AddRange(feedItemIds.Select(id => (userId, kind, id)));
+            Calls.Add((InteractionKind.Opened, leadItemId));
+            _read.Add(leadItemId);
+            _recent.RemoveAll(a => a.Id == leadItemId);
+            if (catalog(leadItemId) is { } article)
+            {
+                _recent.Insert(0, article);
+            }
+
+            return MarkReadAsync(userId, otherItemIds, ct);
+        }
+
+        public Task MarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct)
+        {
+            var added = itemIds.Distinct().Where(id => !_read.Contains(id)).ToList();
+            Calls.AddRange(added.Select(id => (InteractionKind.MarkedRead, id)));
+            _read.UnionWith(added);
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> ToggleReadLaterAsync(string userId, long itemId, CancellationToken ct)
+        {
+            var removed = _readLater.RemoveAll(a => a.Id == itemId) > 0;
+            if (!removed && catalog(itemId) is { } article)
+            {
+                _readLater.Insert(0, article);
+                Calls.Add((InteractionKind.SavedForLater, itemId));
+                return Task.FromResult(true);
+            }
+
+            return Task.FromResult(false);
+        }
+
+        public Task ImportAsync(string userId, ReaderSnapshot snapshot, CancellationToken ct)
+        {
+            _read.UnionWith(snapshot.Read);
+            _readLater.AddRange(snapshot.ReadLater.Where(a => _readLater.All(b => b.Id != a.Id)));
+            _recent.AddRange(snapshot.Recent.Where(a => _recent.All(b => b.Id != a.Id)));
             return Task.CompletedTask;
         }
     }
 
-    private static Harness Create(FakeBrowser? browser = null, FakeUpdates? updates = null)
+    /// <summary>The stories of the sample updates, by item id, as the saved lists show them.</summary>
+    private static Func<long, SavedArticle?> CatalogOf(Updates updates)
+    {
+        var articles = updates.Categories
+            .SelectMany(c => c.Stories)
+            .SelectMany(s => s.Alternates.Prepend(s.Lead))
+            .ToDictionary(
+                i => i.ItemId,
+                i => new SavedArticle(i.ItemId, i.Title, i.Summary, "Feed", null, i.Link ?? "", null, new DateTimeOffset(i.PublishedUtc, TimeSpan.Zero)));
+        return articles.GetValueOrDefault;
+    }
+
+    private static FakeStore NewStore() => new(CatalogOf(Sample()));
+    private static Harness Create(FakeBrowser? browser = null, FakeUpdates? updates = null, FakeStore? store = null)
     {
         browser ??= new FakeBrowser();
         updates ??= new FakeUpdates { Data = Sample() };
@@ -254,9 +317,9 @@ public class ReaderServiceTests
         services.AddLogging();
         services.AddSingleton<IFeedUpdateNotifier, FeedUpdateNotifier>();
         services.AddReader();
-        var recorder = new FakeRecorder();
-        services.AddSingleton<IInteractionRecorder>(recorder);
-        return new Harness { Updates = updates, Browser = browser, Provider = services.BuildServiceProvider(), Recorder = recorder };
+        store ??= new FakeStore(CatalogOf(updates.Data));
+        services.AddSingleton<IReaderStateStore>(store);
+        return new Harness { Updates = updates, Browser = browser, Provider = services.BuildServiceProvider(), Store = store };
     }
 
     private static Selection Kind(SelectionKind kind, long id = 0) => new(kind, id, kind.ToString());
@@ -532,44 +595,39 @@ public class ReaderServiceTests
     }
 
     [Test]
-    public async Task Opening_a_story_records_an_opened_interaction()
+    public async Task Opening_a_story_records_it_as_opened_and_its_other_sources_as_read()
     {
         var h = Create();
         var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
-
         await h.Reader.MarkReadAsync(tile);
-
-        var call = h.Recorder.Calls.Should().ContainSingle().Which;
-        call.Kind.Should().Be(InteractionKind.Opened);
-        call.UserId.Should().Be("user-1");
-        call.FeedItemId.Should().Be(tile.Id);
+        h.Store.Calls.Should().Equal((InteractionKind.Opened, 100L), (InteractionKind.MarkedRead, 101L));
     }
-
     [Test]
-    public async Task Marking_read_without_opening_records_a_marked_read_interaction()
+    public async Task Marking_read_without_opening_records_every_source_of_the_story_as_marked_read()
     {
         var h = Create();
         var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
-
         await h.Reader.MarkReadWithoutOpeningAsync(tile);
-
-        h.Recorder.Calls.Should().ContainSingle().Which.Kind.Should().Be(InteractionKind.MarkedRead);
+        h.Store.Calls.Should().Equal((InteractionKind.MarkedRead, 100L), (InteractionKind.MarkedRead, 101L));
     }
-
     [Test]
-    public async Task Mark_all_read_records_only_the_stories_not_read_yet()
+    public async Task Mark_all_read_records_only_what_is_not_read_yet()
     {
         var h = Create();
         var tiles = await h.Reader.GetTilesAsync(Selection.Today, "", default);
         await h.Reader.MarkReadAsync(tiles.Single(t => t.Title == "Rust ships"));
-        h.Recorder.Calls.Clear();
-
+        h.Store.Calls.Clear();
         await h.Reader.MarkAllReadAsync(Selection.Today, "", default);
-
-        h.Recorder.Calls.Select(c => (c.Kind, c.FeedItemId)).Should().Equal((InteractionKind.MarkedRead, 200L));
+        h.Store.Calls.Should().Equal((InteractionKind.MarkedRead, 200L));
     }
-
     [Test]
+    public async Task Saving_a_story_is_recorded_as_saved_for_later()
+    {
+        var h = Create();
+        var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
+        await h.Reader.ToggleReadLaterAsync(tile);
+        h.Store.Calls.Should().Equal((InteractionKind.SavedForLater, 100L));
+    }    [Test]
     public async Task Mark_all_read_covers_what_the_current_filter_shows()
     {
         var h = Create();
@@ -581,24 +639,173 @@ public class ReaderServiceTests
         tiles.Single(t => t.Title == "Rust ships").IsRead.Should().BeFalse();
     }
 
+    // ---- State on the server, shared by the user's devices ----
     [Test]
-    public async Task State_is_kept_in_the_browser_and_survives_a_new_circuit()
+    public async Task State_is_kept_on_the_server_and_survives_a_new_circuit()
     {
-        var browser = new FakeBrowser();
-        var first = Create(browser);
+        var store = NewStore();
+        var first = Create(store: store);
         var tile = (await first.Reader.GetTilesAsync(Selection.Today, "", default))[0];
         await first.Reader.MarkReadAsync(tile);
         await first.Reader.ToggleReadLaterAsync(tile);
-
-        browser.Storage.Keys.Should().ContainSingle().Which.Should().Be("skein-reader-user-1");
-
-        var second = Create(browser);
+        first.Browser.Storage.Should().BeEmpty("nothing is kept in the browser any more");
+        var second = Create(store: store);
         var again = (await second.Reader.GetTilesAsync(Selection.Today, "", default))[0];
         again.IsRead.Should().BeTrue();
         again.IsReadLater.Should().BeTrue();
     }
-
-    // ---- Live updates ----
+    [Test]
+    public async Task State_an_older_version_kept_in_the_browser_moves_to_the_server_once()
+    {
+        var browser = new FakeBrowser();
+        browser.Storage["skein-reader-user-1"] =
+            """{"Read":[100],"ReadLater":[{"Id":200,"Title":"Election night","Summary":"","Source":"News Feed","SourceIcon":null,"Link":"https://example.com/200","ImageUrl":null,"Published":"2026-12-22T16:00:00+00:00","AccentColor":null}],"Recent":[]}""";
+        var store = NewStore();
+        var tiles = await Create(browser, store: store).Reader.GetTilesAsync(Selection.Today, "", default);
+        tiles.Single(t => t.Title == "Rust ships").IsRead.Should().BeTrue();
+        tiles.Single(t => t.Title == "Election night").IsReadLater.Should().BeTrue();
+        browser.Storage.Should().BeEmpty("the browser copy is removed once the server has it");
+        var onServer = await store.LoadAsync("user-1", default);
+        onServer.Read.Should().Contain(100);
+        onServer.ReadLater.Select(a => a.Id).Should().Equal(200);
+    }
+    [Test]
+    public async Task A_story_is_read_as_a_whole_so_a_new_source_does_not_make_it_unread()
+    {
+        var store = NewStore();
+        var first = Create(store: store);
+        await first.Reader.MarkReadAsync((await first.Reader.GetTilesAsync(Selection.Today, "", default))[0]);
+        // Later the other outlet's item leads the story. The story is the same one the user read.
+        var updates = new FakeUpdates
+        {
+            Data = Sample() with
+            {
+                Categories =
+                [
+                    new UpdatesCategory(10, "Tech",
+                    [
+                        new UpdatesStory(1,
+                            Item(101, 2, "Rust 1.99 released", Now.AddMinutes(-5)),
+                            [Item(100, 1, "Rust ships", Now.AddHours(-1))],
+                            Now.AddMinutes(-5).UtcDateTime),
+                    ]),
+                ],
+            },
+        };
+        var tile = (await Create(store: store, updates: updates).Reader.GetTilesAsync(Selection.Today, "", default)).Single();
+        tile.Title.Should().Be("Rust 1.99 released");
+        tile.IsRead.Should().BeTrue();
+    }
+    /// <summary>Two devices of one user, both with the list loaded.</summary>
+    private static async Task<(Harness Phone, IReaderService Laptop)> TwoDevicesAsync()
+    {
+        var phone = Create();
+        var laptop = phone.OtherDevice();
+        await phone.Reader.GetTilesAsync(Selection.Today, "", default);
+        await laptop.GetTilesAsync(Selection.Today, "", default);
+        return (phone, laptop);
+    }
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++)
+        {
+            await Task.Delay(20);
+        }
+        condition().Should().BeTrue("the other device should have heard about the change");
+    }
+    [Test]
+    public async Task Reading_a_story_on_one_device_shows_it_read_on_the_other()
+    {
+        var (phone, laptop) = await TwoDevicesAsync();
+        var raised = 0;
+        laptop.StateChanged += () => raised++;
+        await phone.Reader.MarkReadAsync((await phone.Reader.GetTilesAsync(Selection.Today, "", default))[0]);
+        await WaitForAsync(() => raised == 1);
+        (await laptop.GetTilesAsync(Selection.Today, "", default))[0].IsRead.Should().BeTrue();
+        (await laptop.GetTilesAsync(Kind(SelectionKind.Recent), "", default)).Select(t => t.Title).Should().Equal("Rust ships");
+    }
+    [Test]
+    public async Task Marking_all_read_on_one_device_shows_on_the_other()
+    {
+        var (phone, laptop) = await TwoDevicesAsync();
+        var raised = 0;
+        laptop.StateChanged += () => raised++;
+        await phone.Reader.MarkAllReadAsync(Selection.Today, "", default);
+        await WaitForAsync(() => raised == 1);
+        (await laptop.GetTilesAsync(Selection.Today, "", default)).Should().OnlyContain(t => t.IsRead);
+    }
+    [Test]
+    public async Task Saving_a_story_on_one_device_adds_it_to_read_later_on_the_other()
+    {
+        var (phone, laptop) = await TwoDevicesAsync();
+        var raised = 0;
+        laptop.StateChanged += () => raised++;
+        await phone.Reader.ToggleReadLaterAsync((await phone.Reader.GetTilesAsync(Selection.Today, "", default))[0]);
+        await WaitForAsync(() => raised == 1);
+        (await laptop.GetTilesAsync(Kind(SelectionKind.ReadLater), "", default)).Select(t => t.Title).Should().Equal("Rust ships");
+    }
+    [Test]
+    public async Task A_device_does_not_hear_about_its_own_changes()
+    {
+        var (phone, _) = await TwoDevicesAsync();
+        var raised = 0;
+        phone.Reader.StateChanged += () => raised++;
+        await phone.Reader.MarkReadAsync((await phone.Reader.GetTilesAsync(Selection.Today, "", default))[0]);
+        await Task.Delay(100);
+        raised.Should().Be(0);
+    }
+    [Test]
+    public async Task Another_users_changes_are_ignored()
+    {
+        var (phone, laptop) = await TwoDevicesAsync();
+        var raised = 0;
+        laptop.StateChanged += () => raised++;
+        phone.Provider.GetRequiredService<IUserChangeNotifier>().Publish(new UserChange("someone-else", UserChangeKind.State, Guid.NewGuid()));
+        await Task.Delay(100);
+        raised.Should().Be(0);
+    }    [Test]
+    public async Task Following_a_source_on_one_device_refreshes_the_other()
+    {
+        var phone = Create();
+        var laptop = phone.OtherDevice();
+        await laptop.GetTilesAsync(Selection.Today, "", default);
+        var sources = 0;
+        var stories = 0;
+        laptop.SourcesChanged += () => sources++;
+        laptop.StoriesChanged += () => stories++;
+        phone.Provider.GetRequiredService<IUserChangeNotifier>().Publish(new UserChange("user-1", UserChangeKind.Sources, Guid.NewGuid()));
+        (sources, stories).Should().Be((1, 1));
+        await laptop.GetTilesAsync(Selection.Today, "", default);
+        phone.Updates.Calls.Should().Be(2, "the cached stories were dropped");
+    }
+    [Test]
+    public async Task A_reconnecting_device_loads_the_state_it_missed()
+    {
+        var store = NewStore();
+        var h = Create(store: store);
+        await h.Reader.GetTilesAsync(Selection.Today, "", default);
+        var raised = 0;
+        h.Reader.StateChanged += () => raised++;
+        await store.MarkReadAsync("user-1", [100], default);
+        await h.Reader.RefreshStateAsync();
+        raised.Should().Be(1);
+        (await h.Reader.GetTilesAsync(Selection.Today, "", default))[0].IsRead.Should().BeTrue();
+    }
+    [Test]
+    public async Task A_closed_circuit_stops_listening_for_other_devices()
+    {
+        var h = Create();
+        var raised = 0;
+        using (var scope = h.Provider.CreateScope())
+        {
+            var reader = scope.ServiceProvider.GetRequiredService<IReaderService>();
+            reader.StateChanged += () => raised++;
+            await reader.GetTilesAsync(Selection.Today, "", default);
+        }
+        h.Provider.GetRequiredService<IUserChangeNotifier>().Publish(new UserChange("user-1", UserChangeKind.State, Guid.NewGuid()));
+        await Task.Delay(100);
+        raised.Should().Be(0);
+    }    // ---- Live updates ----
 
     [Test]
     public async Task New_items_in_a_followed_feed_drop_the_cache_and_tell_the_page()

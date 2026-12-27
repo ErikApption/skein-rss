@@ -110,7 +110,7 @@ public sealed class FeedRefreshService(
             }
 
             var cutoff = now.AddDays(-_options.RetentionDays);
-            await db.FeedItems.Where(i => i.FeedId == feedId && i.PublishedUtc < cutoff).ExecuteDeleteAsync(ct);
+            await PurgeOldItemsAsync(db, feedId, cutoff, ct);
         }
         finally
         {
@@ -196,4 +196,10 @@ public sealed class FeedRefreshService(
         }
         return added;
     }
-}
+
+    /// <summary>Deletes the items of a feed published before the cutoff. Items a user saved for later stay.</summary>
+    internal static Task<int> PurgeOldItemsAsync(AppDbContext db, long feedId, DateTime cutoff, CancellationToken ct) =>
+        db.FeedItems
+            .Where(i => i.FeedId == feedId && i.PublishedUtc < cutoff)
+            .Where(i => !db.ArticleInteractions.Any(a => a.FeedItemId == i.Id && a.Kind == InteractionKind.SavedForLater))
+            .ExecuteDeleteAsync(ct);}
