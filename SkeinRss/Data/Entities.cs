@@ -36,6 +36,9 @@ public class FeedItem
     public string? Author { get; set; }
     public string? ImageUrl { get; set; }
     public DateTime PublishedUtc { get; set; }
+
+    /// <summary>What the article is about, from the tagging model (World, Sports, Business, Sci/Tech). Null until it has been tagged.</summary>
+    public string? Tag { get; set; }
 }
 
 public enum InteractionKind

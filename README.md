@@ -19,6 +19,7 @@ I decided to build this reader because:
 - Today, All, categories and single feeds.
 - Search, mark all read, save for later, recently read, light and dark theme.
 - Follow sources by searching Feedly's public index or by feed or site address, and move them between categories.
+- **Tags.** Each article gets a tag (World, Sports, Business or Sci/Tech) from a small language model that runs on your server. The tag shows under the headline, each in its own color (see [Tags](#tags)).
 - Inter, self-hosted.
 
 Read, saved and recently read lists are kept on the server, per account, in the `ArticleInteractions` table (opened, marked read, saved for later). Every device you are signed in on shows the same state, and a change on one device appears on the others within a moment. Following or unfollowing a source updates the other devices too. This works inside one server process; running several instances would need a shared channel for the change notices. Saved stories are kept past `Feeds:RetentionDays`. State that older versions kept in the browser is moved to the server the first time you open the app.
@@ -30,6 +31,15 @@ When several outlets cover the same event, a plain feed reader shows you the sam
 - Each feed contributes at most one item to a card, so a feed that posts twice about a topic does not crowd out other sources.
 
 Grouping is done locally on your server by comparing titles and summaries. No external service is called. See [Story clustering](#story-clustering) for how it works and how to tune it.
+
+## Tags
+
+A tag is chosen from the title and the start of the summary by [textattack/distilbert-base-uncased-ag-news](https://huggingface.co/textattack/distilbert-base-uncased-ag-news), a DistilBERT classifier trained on the AG News dataset. It runs on the CPU with ONNX Runtime, on your server. No text is sent anywhere. New items are tagged when their feed is refreshed. Items that were fetched before tagging was set up are tagged on the next refresh of their feed.
+
+- **The model is not in the repository.** The Hugging Face repository only has PyTorch weights, so convert them once: `pip install torch transformers onnx onnxscript onnxruntime`, then `python tools/export_tagger_model.py`. This writes `model.onnx` (8 bit quantized, about 65 MB) and `vocab.txt` to `SkeinRss/models/ag-news`. Without these files the app runs as before and shows no tags. The log says so once.
+- **Docker.** The image looks in `/data/models/ag-news`. Run the script with that folder as its output, or copy the files into the volume: `docker cp <output-dir>/. <container>:/data/models/ag-news`.
+- **Colors.** The four tags are spread evenly around the color wheel, so each looks different. A tag from a changed `Tagging:Labels` list gets a color from a hash of its name. Text colors are adjusted to read on the light and dark theme.
+- **Four tags only.** The model knows four classes. `Tagging:Labels` names them, in the model's output order.
 
 ## Run
 ```
@@ -78,7 +88,8 @@ volumes:
 | --- | --- |
 | `SkeinRss/Components` | Razor pages and layout. `Pages/Stories`, `Pages/Sources`, `Shared/StoryCard`, `Layout/SidebarNav`, `Account/*` |
 | `SkeinRss/Reader` | What the UI reads and changes. Turns updates into story cards and applies the read state kept on the server, and tells your other devices about changes |
-| `SkeinRss/Services` | Feed fetching and refresh, story clustering, subscriptions, updates |
+| `SkeinRss/Services` | Feed fetching and refresh, story clustering, article tagging, subscriptions, updates |
+| `tools` | `export_tagger_model.py`, which makes the tagging model files |
 | `SkeinRss/Data` | EF Core model and migrations (SQLite) |
 | `SkeinRss.Tests/Components` | bUnit tests of the components and pages |
 | `SkeinRss.Tests/Unit`, `Integration` | Services, clustering, and the sign-in pages over HTTP |
@@ -119,6 +130,15 @@ Set these in `appsettings.json` or as environment variables (`Feeds__CacheTtl`, 
 | `Stories:ClusterWindowDays` | 7 | How many days apart the items of one story may be published. |
 | `Stories:TitleWeight` / `Stories:MaxAlternates` | 3 / 10 | |
 | `Stories:CategoryMode` | `LeadItem` | `LeadItem` or `WithinCategory`. |
+
+Tagging settings:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `Tagging:Enabled` | `true` | Turns tagging off. |
+| `Tagging:ModelPath` | `models/ag-news` | Folder with `model.onnx` and `vocab.txt`. Relative to the project folder (`/app` in Docker, where the image sets `/data/models/ag-news`). |
+| `Tagging:Labels` | World, Sports, Business, Sci/Tech | The tag for each model output, in order. |
+| `Tagging:MaxTokens` / `Tagging:BatchSize` | 128 / 16 | Longest text the model reads, and articles per model call. |
 
 ## Docker image
 

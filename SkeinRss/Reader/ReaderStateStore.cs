@@ -100,7 +100,8 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
             item.Link ?? "",
             item.ImageUrl,
             new DateTimeOffset(DateTime.SpecifyKind(item.PublishedUtc, DateTimeKind.Utc)),
-            item.Feed.AccentColor);
+            item.Feed.AccentColor,
+            item.Tag);
 
     // ---- Changing --------------------------------------------------------------------------
 

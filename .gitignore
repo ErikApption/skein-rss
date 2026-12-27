@@ -494,3 +494,6 @@ solution-config.props
 *.db
 *.db-shm
 *.db-wal
+
+# Tagging model files made by tools/export_tagger_model.py
+SkeinRss/models/

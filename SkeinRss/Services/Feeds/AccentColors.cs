@@ -134,6 +134,13 @@ public static partial class AccentColors
         return light is null || dark is null ? null : $"--feed-l:{light};--feed-d:{dark}";
     }
 
+    /// <summary>A vivid color of the given hue (degrees) as #rrggbb. Used for colors that are assigned, not taken from an image.</summary>
+    public static string FromHue(double hue)
+    {
+        var (r, g, b) = FromHsl(((hue % 360) + 360) % 360, 0.65, 0.5);
+        return Hex(r, g, b);
+    }
+
     public static double Contrast(string foregroundHex, bool dark) =>
         TryParse(foregroundHex, out var r, out var g, out var b)
             ? Contrast(Luminance(r, g, b), dark ? DarkBackground : LightBackground)

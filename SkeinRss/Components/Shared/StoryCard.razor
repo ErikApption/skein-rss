@@ -20,6 +20,11 @@
             }
         </h3>
 
+        @if (!string.IsNullOrWhiteSpace(Tile.Tag))
+        {
+            <span class="tile-tag" style="@TagColors.CssVariables(Tile.Tag, TaggingOptions.Value.Labels)">@Tile.Tag</span>
+        }
+
         <div class="tile-source" style="@AccentColors.CssVariables(Tile.AccentColor)">
             <SourceIcon Src="@Tile.SourceIcon" Size="16" />
             <span>@Tile.Source / @Tile.Age</span>
@@ -71,6 +76,8 @@
 </article>
 
 @code {
+    [Inject] private IOptions<TaggingOptions> TaggingOptions { get; set; } = default!;
+
     /// <summary>How many other sources show before the rest fold into "N more sources".</summary>
     private const int VisibleOthers = 3;
 

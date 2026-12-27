@@ -11,6 +11,7 @@ using SkeinRss.Services.Diagnostics;
 using SkeinRss.Services.Feeds;
 using SkeinRss.Services.Search;
 using SkeinRss.Services.Stories;
+using SkeinRss.Services.Tagging;
 using System.Net;
 using System.Security.Claims;
 
@@ -22,6 +23,7 @@ builder.Services.Configure<FeedsOptions>(config.GetSection(FeedsOptions.SectionN
 builder.Services.Configure<StoriesOptions>(config.GetSection(StoriesOptions.SectionName));
 builder.Services.Configure<AuthOptions>(config.GetSection(AuthOptions.SectionName));
 builder.Services.Configure<DiagnosticsOptions>(config.GetSection(DiagnosticsOptions.SectionName));
+builder.Services.Configure<TaggingOptions>(config.GetSection(TaggingOptions.SectionName));
 var auth = config.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
 
 // --- Database ------------------------------------------------------------------------------
@@ -81,6 +83,7 @@ builder.Services.AddSingleton<IFeedCategorizer, FeedCategorizer>();
 builder.Services.AddSingleton<ITermExtractor, LuceneTermExtractor>();
 builder.Services.AddSingleton<IStoryClusterer, StoryClusterer>();
 builder.Services.AddSingleton<IAccentColorService, AccentColorService>();
+builder.Services.AddSingleton<IArticleTagger, OnnxArticleTagger>();
 builder.Services.AddSingleton<IFeedUpdateNotifier, FeedUpdateNotifier>();
 builder.Services.AddSingleton<IFeedRefreshService, FeedRefreshService>();
 builder.Services.AddHostedService<FeedRefreshWorker>();

@@ -28,6 +28,9 @@
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <!-- Only the EF Core model: the schema still has the OpenIddict tables. -->
+    <!-- Runs the AG News classifier that tags articles (see Services/Tagging). -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
     <PackageReference Include="BlazorBlueprint.Components" />
     <PackageReference Include="BlazorBlueprint.Icons.Lucide" />

@@ -318,6 +318,25 @@ a { color: inherit; }
   color: var(--feed-l, var(--source));
 }
 
+/* The tag the model gave the article, under the title. Its color (--tag-l, --tag-d) is set inline from the tag name. */
+.tile-tag {
+  --tag-l: var(--muted-foreground);
+  --tag-d: var(--muted-foreground);
+  padding: .05rem .55rem;
+  border: 1px solid color-mix(in oklab, var(--tag-l) 35%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--tag-l) 12%, transparent);
+  color: var(--tag-l);
+  font-size: .6875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.dark .tile-tag {
+  border-color: color-mix(in oklab, var(--tag-d) 40%, transparent);
+  background: color-mix(in oklab, var(--tag-d) 16%, transparent);
+  color: var(--tag-d);
+}
 .tile-summary {
   margin: 0;
   font-size: .875rem;
@@ -508,6 +527,7 @@ a.cluster-item:hover .cluster-headline { text-decoration: underline; text-underl
 .stories.grid .tile-also { display: none; font-size: .75rem; color: color-mix(in oklab, var(--foreground) 75%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .stories.grid .tile-also { display: block; }
 .tile-source { font-size: .75rem; order: 2; }
+.stories.grid .tile-tag { order: 1; }
 .stories.grid .tile-also { order: 2; }
 .stories.grid .tile-actions { order: 3; }
 

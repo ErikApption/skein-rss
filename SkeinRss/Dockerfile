@@ -18,7 +18,8 @@ COPY --from=build /app .
 # One HTTP port: the web app and its WebSocket connection. Put a TLS proxy in front.
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     ConnectionStrings__Default="Data Source=/data/rssfeed.db" \
-    DataProtection__KeysPath=/data/keys
+    DataProtection__KeysPath=/data/keys \
+    Tagging__ModelPath=/data/models/ag-news
 
 RUN mkdir -p /data && chown -R $APP_UID /data
 USER $APP_UID

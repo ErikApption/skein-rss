@@ -3,6 +3,7 @@
 **/*.db
 **/*.db-*
 **/keys
+**/models
 **/*.user
 .git
 .github

@@ -241,4 +241,32 @@ public class StoryCardTests : ComponentTests
     [Test]
     public void A_read_story_has_no_mark_as_read_button() =>
         Render(Make.Tile(isRead: true)).FindAll(".tile-actions button.mark-read").Should().BeEmpty();
+
+    // ---- Tags ----
+    [Test]
+    public void The_tag_is_shown_under_the_headline_in_its_own_color()
+    {
+        var cut = Render(Make.Tile() with { Tag = "Sports" });
+
+        var tag = cut.Find(".tile-tag");
+        tag.TextContent.Should().Be("Sports");
+        tag.GetAttribute("style").Should().Contain("--tag-l:").And.Contain("--tag-d:");
+        cut.Find(".tile-title").NextElementSibling!.ClassList.Should().Contain("tile-tag");
+    }
+
+    [Test]
+    public void Each_tag_gets_a_different_color()
+    {
+        var styles = new[] { "World", "Sports", "Business", "Sci/Tech" }
+            .Select(tag => Render(Make.Tile() with { Tag = tag }).Find(".tile-tag").GetAttribute("style"))
+            .ToList();
+
+        styles.Should().OnlyHaveUniqueItems();
+    }
+
+    [Test]
+    public void A_story_without_a_tag_has_no_tag_chip()
+    {
+        Render(Make.Tile()).FindAll(".tile-tag").Should().BeEmpty();
+    }
 }

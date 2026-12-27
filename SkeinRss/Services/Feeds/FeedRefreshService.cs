@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SkeinRss.Data;
 using SkeinRss.Options;
+using SkeinRss.Reader;
+using SkeinRss.Services.Tagging;
 
 namespace SkeinRss.Services.Feeds;
 
@@ -20,6 +22,7 @@ public sealed class FeedRefreshService(
     IServiceScopeFactory scopes,
     IFeedFetcher fetcher,
     IAccentColorService accents,
+    IArticleTagger tagger,
     IFeedUpdateNotifier notifier,
     IOptions<FeedsOptions> options,
     TimeProvider time,
@@ -109,6 +112,7 @@ public sealed class FeedRefreshService(
                 await db.SaveChangesAsync(ct);
             }
 
+            await TagUntaggedAsync(db, feedId, ct);
             var cutoff = now.AddDays(-_options.RetentionDays);
             await PurgeOldItemsAsync(db, feedId, cutoff, ct);
         }
@@ -118,6 +122,36 @@ public sealed class FeedRefreshService(
         }
         return added > 0;
     }
+
+    /// <summary>
+    /// Gives the feed's untagged items a tag, newest first. These are the items just fetched, and the older ones
+    /// from before tagging existed or while the model was missing. The model reads the title and the summary.
+    /// </summary>
+    private async Task TagUntaggedAsync(AppDbContext db, long feedId, CancellationToken ct)
+    {
+        if (!tagger.IsAvailable)
+        {
+            return;
+        }
+
+        var items = await db.FeedItems
+            .Where(i => i.FeedId == feedId && i.Tag == null)
+            .OrderByDescending(i => i.PublishedUtc)
+            .Take(_options.MaxItemsPerFeed)
+            .ToListAsync(ct);
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        // Off the request thread: running the model is CPU work.
+        var tags = await Task.Run(() => tagger.Tag([.. items.Select(ToTagInput)]), ct);
+        items.Zip(tags).Where(p => p.Second is not null).ToList().ForEach(p => p.First.Tag = p.Second);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static TagInput ToTagInput(FeedItem item) =>
+        new(item.Title, item.SummaryIsHtml ? ReaderService.StripHtml(item.Summary) : item.Summary);
 
     /// <summary>
     /// Computes the main color of each feed icon once per icon URL and stores it. A failed download is

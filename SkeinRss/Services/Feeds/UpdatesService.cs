@@ -17,7 +17,8 @@ public record UpdatesItem(
     bool SummaryIsHtml,
     string Author,
     string ImageUrl,
-    DateTime PublishedUtc);
+    DateTime PublishedUtc,
+    string? Tag = null);
 
 public record UpdatesStory(long StoryId, UpdatesItem Lead, IReadOnlyList<UpdatesItem> Alternates, DateTime PublishedUtc);
 
@@ -128,7 +129,8 @@ public sealed class UpdatesService(
             item.SummaryIsHtml,
             item.Author ?? "",
             item.ImageUrl ?? "",
-            DateTime.SpecifyKind(item.PublishedUtc, DateTimeKind.Utc));
+            DateTime.SpecifyKind(item.PublishedUtc, DateTimeKind.Utc),
+            item.Tag);
 
         var maxAlternates = storiesOptions.Value.MaxAlternates;
         var byCategory = groups.GroupBy(g => subByFeed[itemsById[g.LeadId].FeedId].CategoryId);
