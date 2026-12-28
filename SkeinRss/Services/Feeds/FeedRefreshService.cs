@@ -29,6 +29,10 @@ public sealed class FeedRefreshService(
     private readonly ConcurrentDictionary<long, SemaphoreSlim> _locks = new();
     /// <summary>Icon URLs whose download failed, and when. They are retried after one cache TTL.</summary>
     private readonly ConcurrentDictionary<string, DateTime> _iconFailures = new();
+    /// <summary>Article pages already searched for a preview image (found or not), so each is read once per run of the app.</summary>
+    private readonly ConcurrentDictionary<string, bool> _pagesSearched = new();
+    /// <summary>The most article pages read per feed refresh, so a feed without images is not a flood of requests.</summary>
+    private const int MaxPageImageLookups = 10;
 
     public async Task RefreshStaleAsync(IReadOnlyCollection<long> feedIds, CancellationToken ct)
     {
@@ -159,16 +163,47 @@ public sealed class FeedRefreshService(
         }
         await db.SaveChangesAsync(ct);
     }
+    /// <summary>
+    /// For items that have no image in the feed and none stored, reads the article page for its preview image.
+    /// Returns the images found, by item guid.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>> FindPageImagesAsync(
+        IEnumerable<ParsedItem> items, IReadOnlyDictionary<string, FeedItem> existing, CancellationToken ct)
+    {
+        var wanted = items
+            .Where(i => i.ImageUrl is null && i.Link is not null
+                && !(existing.TryGetValue(i.Guid, out var row) && row.ImageUrl is not null)
+                && !_pagesSearched.ContainsKey(i.Link))
+            .OrderByDescending(i => i.PublishedUtc)
+            .Take(MaxPageImageLookups)
+            .ToList();
+        var found = new ConcurrentDictionary<string, string>();
+        // Awaiting inside the iteration, so this stays a loop.
+        await Parallel.ForEachAsync(
+            wanted,
+            new ParallelOptions { MaxDegreeOfParallelism = _options.MaxConcurrentRefreshes, CancellationToken = ct },
+            async (item, token) =>
+            {
+                if (await fetcher.FindPageImageAsync(item.Link!, token) is { } image)
+                {
+                    found[item.Guid] = image;
+                }
+            });
+        return found;
+    }
+
     /// <summary>Returns how many items are new.</summary>
-    private static async Task<int> UpsertItemsAsync(AppDbContext db, Feed feed, ParsedFeed parsed, CancellationToken ct)
+    private async Task<int> UpsertItemsAsync(AppDbContext db, Feed feed, ParsedFeed parsed, CancellationToken ct)
     {
         var added = 0;
         var existing = await db.FeedItems
             .Where(i => i.FeedId == feed.Id)
             .ToDictionaryAsync(i => i.Guid, ct);
+        var pageImages = await FindPageImagesAsync(parsed.Items, existing, ct);
 
-        foreach (var item in parsed.Items)
+        foreach (var parsedItem in parsed.Items)
         {
+            var item = parsedItem with { ImageUrl = parsedItem.ImageUrl ?? pageImages.GetValueOrDefault(parsedItem.Guid) };
             if (existing.TryGetValue(item.Guid, out var row))
             {
                 row.Title = item.Title;
@@ -176,7 +211,8 @@ public sealed class FeedRefreshService(
                 row.Summary = item.Summary;
                 row.SummaryIsHtml = item.SummaryIsHtml;
                 row.Author = item.Author;
-                row.ImageUrl = item.ImageUrl;
+                // A page image found earlier stays when the feed itself has none.
+                row.ImageUrl = item.ImageUrl ?? row.ImageUrl;
                 continue;
             }
 

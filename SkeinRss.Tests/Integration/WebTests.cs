@@ -198,6 +198,20 @@ public partial class WebTests
     }
 
     [Test]
+    public async Task A_failed_sign_in_is_logged_with_the_address_and_the_reason()
+    {
+        await _factory.CreateUserAsync("logged@example.test");
+        var browser = Browser(_factory);
+
+        await LoginAsync(browser, "logged@example.test", "not-the-password");
+        await LoginAsync(browser, "ghost@example.test", "whatever1!");
+
+        _factory.Logs.Lines.Should().Contain(l => l.StartsWith("Failed sign-in from ") && l.EndsWith("for logged@example.test: wrong password"));
+        _factory.Logs.Lines.Should().Contain(l => l.StartsWith("Failed sign-in from ") && l.EndsWith("for ghost@example.test: unknown account"));
+        _factory.Logs.Lines.Should().NotContain(l => l.Contains("not-the-password"));
+    }
+
+    [Test]
     public async Task An_unknown_account_gets_the_same_message_as_a_wrong_password()
     {
         var login = await LoginAsync(Browser(_factory), "nobody@example.test", "whatever1!");

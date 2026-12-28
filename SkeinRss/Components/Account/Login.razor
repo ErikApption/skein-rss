@@ -11,6 +11,7 @@
 @inject UserManager<AppUser> Users
 @inject NavigationManager Nav
 @inject IOptions<AuthOptions> Auth
+@inject ILogger<Login> Log
 
 <PageTitle>Sign in - Skein RSS</PageTitle>
 
@@ -44,6 +45,7 @@
 
     [SupplyParameterFromForm] private LoginModel? Input { get; set; }
 
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
 
     protected override void OnInitialized() => Input ??= new();
@@ -64,10 +66,23 @@
             return;
         }
 
+        Log.LogWarning("Failed sign-in from {RemoteIp} for {Email}: {Reason}",
+            HttpContext?.Connection.RemoteIpAddress, Printable(Input.Email), Reason(user, result));
         error = result.IsLockedOut
             ? "This account is temporarily locked. Try again later."
             : "Wrong email or password.";
     }
+
+    /// <summary>Why the attempt failed, for the log only. The page shows the same message for an unknown account and a wrong password.</summary>
+    private static string Reason(AppUser? user, Microsoft.AspNetCore.Identity.SignInResult result) =>
+        user is null ? "unknown account"
+        : result.IsLockedOut ? "account locked"
+        : result.IsNotAllowed ? "sign-in not allowed"
+        : "wrong password";
+
+    /// <summary>The email as typed, cut short and without line breaks, so it cannot forge or flood log lines.</summary>
+    private static string Printable(string email) =>
+        new string(email.Trim().Take(100).Where(c => !char.IsControl(c)).ToArray());
 
     private sealed class LoginModel
     {

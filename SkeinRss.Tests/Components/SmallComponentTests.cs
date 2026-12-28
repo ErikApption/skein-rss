@@ -60,6 +60,7 @@ public class IconTests : ComponentTests
     [TestCase("moon")]
     [TestCase("log-out")]
     [TestCase("menu")]
+    [TestCase("ellipsis")]
     [TestCase("trash")]
     public void Every_icon_the_app_uses_draws_something(string name)
     {

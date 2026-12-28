@@ -383,6 +383,8 @@ a.cluster-item:hover .cluster-headline { text-decoration: underline; text-underl
 /* With a mouse the actions are icons only; the label stays for screen readers (aria-label) and the tooltip. */
 @media (hover: hover) { .tile-actions .action-label { display: none; } }
 .tile-actions button { height: 1.9rem; font-size: .8125rem; }
+/* The menu button and its backdrop exist for small screens only. */
+.tile-menu-toggle, .tile-menu-backdrop { display: none; }
 
 .source-icon {
   width: var(--s, 20px);
@@ -504,6 +506,26 @@ a.cluster-item:hover .cluster-headline { text-decoration: underline; text-underl
   .tile { grid-template-columns: 84px minmax(0, 1fr); gap: 14px; }
   .tile-thumb { width: 84px; height: 56px; }
   .sources-grid { grid-template-columns: 1fr; }
+
+  /* The actions fold into a menu: only the "..." button sits over the story, and the headline stays readable. */
+  .tile-title { padding-right: 2rem; }
+  .tile-menu-toggle {
+    position: absolute; top: 0; right: 0; z-index: 2;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.9rem; height: 1.9rem; padding: 0;
+    border: 0; border-radius: var(--radius, .5rem);
+    background: color-mix(in oklab, var(--background) 80%, transparent);
+    color: var(--foreground); cursor: pointer;
+  }
+  .tile-menu-backdrop { display: block; position: fixed; inset: 0; z-index: 2; }
+  .tile-actions {
+    top: 2.1rem; z-index: 3; flex-direction: column; gap: 0; padding: .25rem; min-width: 11rem;
+    border: 1px solid var(--border); box-shadow: 0 4px 16px rgb(0 0 0 / .2);
+    display: none; opacity: 1; pointer-events: auto;
+  }
+  .tile.menu-open .tile-actions { display: flex; }
+  .tile-actions button { justify-content: flex-start; width: 100%; }
+  .tile-actions .action-label { display: inline; }
 }
 
 /* ---- Tile view: image and title, no summary ------------------------------------------------ */

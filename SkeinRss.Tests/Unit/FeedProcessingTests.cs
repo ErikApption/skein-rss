@@ -200,6 +200,71 @@ public class FeedFetcherTests
         first.Summary.Should().Contain("<b>world</b>");
     }
 
+    private const string RssWithHtmlImages = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+          <channel>
+            <title>Blog</title>
+            <link>http://blog.test/</link>
+            <item>
+              <guid>full</guid><title>Full text only</title><link>http://blog.test/full</link>
+              <description>Plain teaser</description>
+              <content:encoded><![CDATA[<p><img src="/tracker.gif" width="1" height="1"><img src="/hero.jpg" width="800"></p>]]></content:encoded>
+            </item>
+            <item>
+              <guid>lazy</guid><title>Lazy loaded</title><link>http://blog.test/lazy</link>
+              <description><![CDATA[<img src="data:image/gif;base64,R0lGOD" data-src="/lazy.jpg">]]></description>
+            </item>
+            <item>
+              <guid>set</guid><title>Srcset only</title><link>http://blog.test/set</link>
+              <description><![CDATA[<img srcset="/small.jpg 480w, /large.jpg 1200w">]]></description>
+            </item>
+            <item>
+              <guid>none</guid><title>No image</title><link>http://blog.test/none</link>
+              <description>Nothing here</description>
+            </item>
+          </channel>
+        </rss>
+        """;
+
+    [Test]
+    public async Task Finds_images_in_content_encoded_lazy_attributes_and_srcset_but_not_trackers()
+    {
+        var fetcher = Create(new StubHandler(_ => Ok(RssWithHtmlImages)));
+
+        var result = await fetcher.FetchAsync("http://blog.test/rss", null, null, CancellationToken.None);
+
+        var images = result.Feed!.Items.ToDictionary(i => i.Guid, i => i.ImageUrl);
+        images["full"].Should().Be("http://blog.test/hero.jpg");
+        images["lazy"].Should().Be("http://blog.test/lazy.jpg");
+        images["set"].Should().Be("http://blog.test/small.jpg");
+        images["none"].Should().BeNull();
+    }
+
+    [TestCase("""<meta property="og:image" content="https://cdn.test/og.jpg">""", "https://cdn.test/og.jpg")]
+    [TestCase("""<meta content="/rel.jpg" property="og:image">""", "http://news.test/rel.jpg")]
+    [TestCase("""<meta name="twitter:image" content="https://cdn.test/tw.jpg">""", "https://cdn.test/tw.jpg")]
+    [TestCase("""<meta name="twitter:image" content="https://cdn.test/tw.jpg"><meta property="og:image" content="https://cdn.test/og.jpg">""", "https://cdn.test/og.jpg")]
+    [TestCase("""<meta property="og:image" content="https://cdn.test/a.jpg?x=1&amp;y=2">""", "https://cdn.test/a.jpg?x=1&y=2")]
+    [TestCase("""<meta property="og:title" content="Nope">""", null)]
+    public async Task Reads_the_preview_image_from_the_article_page(string meta, string? expected)
+    {
+        var html = $"<html><head>{meta}</head><body></body></html>";
+        var fetcher = Create(new StubHandler(_ => Ok(html, "text/html")));
+
+        var image = await fetcher.FindPageImageAsync("http://news.test/story", CancellationToken.None);
+
+        image.Should().Be(expected);
+    }
+
+    [Test]
+    public async Task A_page_that_cannot_be_read_has_no_preview_image()
+    {
+        var fetcher = Create(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+
+        (await fetcher.FindPageImageAsync("http://news.test/gone", CancellationToken.None)).Should().BeNull();
+    }
+
     [Test]
     public async Task Parses_atom()
     {

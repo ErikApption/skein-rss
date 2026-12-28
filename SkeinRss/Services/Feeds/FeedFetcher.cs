@@ -32,6 +32,12 @@ public interface IFeedFetcher
 
     /// <summary>Resolves a feed URL, or a web page that advertises a feed, to a feed.</summary>
     Task<DiscoveryResult> DiscoverAsync(string url, CancellationToken ct);
+
+    /// <summary>
+    /// Reads the article page and returns its preview image (Open Graph or Twitter card), for items whose feed
+    /// entry has none. Returns null when the page has no image or cannot be read.
+    /// </summary>
+    Task<string?> FindPageImageAsync(string pageUrl, CancellationToken ct);
 }
 
 public sealed partial class FeedFetcher(
@@ -87,6 +93,32 @@ public sealed partial class FeedFetcher(
 
         throw new FeedFetchException("No RSS or Atom feed was found at this address.");
     }
+
+    public async Task<string?> FindPageImageAsync(string pageUrl, CancellationToken ct)
+    {
+        try
+        {
+            var raw = await GetAsync(pageUrl, null, null, ct);
+            return FindPageImage(System.Text.Encoding.UTF8.GetString(raw.Body), raw.FinalUri);
+        }
+        catch (FeedFetchException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The preview image a page declares in its meta tags, or null.</summary>
+    internal static string? FindPageImage(string html, Uri baseUri) =>
+        MetaTags().Matches(html)
+            .Select(m => m.Value)
+            .Where(tag => PageImageKeys.Contains((Attribute(tag, "property") ?? Attribute(tag, "name"))?.Trim().ToLowerInvariant() ?? ""))
+            .OrderBy(tag => PageImageKeys.IndexOf((Attribute(tag, "property") ?? Attribute(tag, "name"))!.Trim().ToLowerInvariant()))
+            .Select(tag => Resolve(WebUtility.HtmlDecode(Attribute(tag, "content") ?? ""), baseUri))
+            .FirstOrDefault(u => u is not null);
+
+    /// <summary>The meta names that carry a preview image, best first.</summary>
+    private static readonly List<string> PageImageKeys =
+        ["og:image", "og:image:secure_url", "og:image:url", "twitter:image", "twitter:image:src"];
 
     private record RawResponse(bool NotModified, byte[] Body, Uri FinalUri, string? ETag, string? LastModified);
 
@@ -242,7 +274,7 @@ public sealed partial class FeedFetcher(
             summary,
             isHtml,
             ReadAuthor(item),
-            FindImage(item, fullContent, link is null ? baseUri : new Uri(link)),
+            FindImage(item, [fullContent, rawSummary, ReadContentEncoded(item)], link is null ? baseUri : new Uri(link)),
             published);
     }
 
@@ -267,61 +299,87 @@ public sealed partial class FeedFetcher(
         return string.IsNullOrEmpty(author) ? null : author.Length > 200 ? author[..200] : author;
     }
 
-    private static string? FindImage(SyndicationItem item, string? html, Uri baseUri)
+    /// <summary>The body of &lt;content:encoded&gt;, which RSS feeds use for the full article. Null when absent.</summary>
+    private static string? ReadContentEncoded(SyndicationItem item)
     {
-        // media:thumbnail and media:content (Media RSS)
-        foreach (var ext in item.ElementExtensions)
+        try
         {
-            if (ext.OuterNamespace != "http://search.yahoo.com/mrss/")
-            {
-                continue;
-            }
-
-            if (ext.OuterName is not ("thumbnail" or "content"))
-            {
-                continue;
-            }
-
-            using var reader = ext.GetReader();
-            var url = reader.GetAttribute("url");
-            var type = reader.GetAttribute("type");
-            var medium = reader.GetAttribute("medium");
-            var isImage = ext.OuterName == "thumbnail"
-                || medium == "image"
-                || (type?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ?? false)
-                || (type is null && medium is null);
-            var resolved = isImage ? Resolve(url, baseUri) : null;
-            if (resolved is not null)
-            {
-                return resolved;
-            }
+            return item.ElementExtensions
+                .ReadElementExtensions<string>("encoded", "http://purl.org/rss/1.0/modules/content/")
+                .FirstOrDefault();
         }
-
-        // <enclosure type="image/..."> is surfaced as a link with rel="enclosure".
-        foreach (var l in item.Links.Where(l => l.RelationshipType == "enclosure"))
+        catch (XmlException)
         {
-            if (l.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ?? false)
-            {
-                var resolved = Resolve(l.Uri.OriginalString, baseUri);
-                if (resolved is not null)
-                {
-                    return resolved;
-                }
-            }
+            return null;
         }
-
-        // First <img> in the content.
-        if (!string.IsNullOrEmpty(html))
-        {
-            var match = ImgSrc().Match(html);
-            if (match.Success)
-            {
-                return Resolve(WebUtility.HtmlDecode(match.Groups[1].Value), baseUri);
-            }
-        }
-
-        return null;
     }
+
+    /// <summary>
+    /// The first usable image of an item. Order: Media RSS, image enclosure, then the images in the item's HTML
+    /// (content, summary, content:encoded), skipping tracking pixels and placeholders.
+    /// </summary>
+    private static string? FindImage(SyndicationItem item, IEnumerable<string?> htmlSources, Uri baseUri) =>
+        MediaImages(item, baseUri)
+            .Concat(EnclosureImages(item, baseUri))
+            .Concat(htmlSources.SelectMany(html => HtmlImages(html, baseUri)))
+            .FirstOrDefault();
+
+    /// <summary>media:thumbnail and media:content (Media RSS).</summary>
+    private static IEnumerable<string> MediaImages(SyndicationItem item, Uri baseUri) =>
+        item.ElementExtensions
+            .Where(ext => ext.OuterNamespace == "http://search.yahoo.com/mrss/" && ext.OuterName is "thumbnail" or "content")
+            .Select(ext => MediaImage(ext, baseUri))
+            .OfType<string>();
+
+    private static string? MediaImage(SyndicationElementExtension ext, Uri baseUri)
+    {
+        using var reader = ext.GetReader();
+        var url = reader.GetAttribute("url");
+        var type = reader.GetAttribute("type");
+        var medium = reader.GetAttribute("medium");
+        var isImage = ext.OuterName == "thumbnail"
+            || medium == "image"
+            || (type?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ?? false)
+            || (type is null && medium is null);
+        return isImage ? Resolve(url, baseUri) : null;
+    }
+
+    /// <summary>&lt;enclosure type="image/..."&gt; is surfaced as a link with rel="enclosure".</summary>
+    private static IEnumerable<string> EnclosureImages(SyndicationItem item, Uri baseUri) =>
+        item.Links
+            .Where(l => l.RelationshipType == "enclosure" && (l.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ?? false))
+            .Select(l => Resolve(l.Uri.OriginalString, baseUri))
+            .OfType<string>();
+
+    /// <summary>The images in an HTML fragment, in document order.</summary>
+    private static IEnumerable<string> HtmlImages(string? html, Uri baseUri) =>
+        string.IsNullOrEmpty(html)
+            ? []
+            : ImgTag().Matches(html)
+                .Select(m => m.Value)
+                .Where(tag => !IsTrackingPixel(tag))
+                .Select(tag => ImageCandidates(tag).Select(c => Resolve(WebUtility.HtmlDecode(c), baseUri)).FirstOrDefault(u => u is not null))
+                .OfType<string>();
+
+    /// <summary>
+    /// The URLs an &lt;img&gt; may carry, best first. Lazy-loading attributes come before src because src is often
+    /// a placeholder; an unusable one (such as a data: URI) is skipped by <see cref="Resolve"/>.
+    /// </summary>
+    private static IEnumerable<string> ImageCandidates(string tag) =>
+        new[] { "data-src", "data-lazy-src", "data-original", "src" }
+            .Select(name => Attribute(tag, name))
+            .Append(FirstSrcSetUrl(Attribute(tag, "srcset") ?? Attribute(tag, "data-srcset")))
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Select(v => v!);
+
+    private static string? FirstSrcSetUrl(string? srcset) =>
+        srcset?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => entry.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault())
+            .FirstOrDefault();
+
+    /// <summary>An image declared 0 or 1 pixel wide or high is a tracker, not a picture.</summary>
+    private static bool IsTrackingPixel(string tag) =>
+        new[] { "width", "height" }.Select(name => Attribute(tag, name)?.Trim()).Any(v => v is "0" or "1");
 
     private static IEnumerable<Uri> FindAlternateLinks(string html, Uri baseUri)
     {
@@ -353,7 +411,7 @@ public sealed partial class FeedFetcher(
 
     private static string? Attribute(string tag, string name)
     {
-        var m = Regex.Match(tag, $@"\b{name}\s*=\s*(?:""([^""]*)""|'([^']*)')", RegexOptions.IgnoreCase);
+        var m = Regex.Match(tag, $@"(?<![\w:-]){name}\s*=\s*(?:""([^""]*)""|'([^']*)')", RegexOptions.IgnoreCase);
         return m.Success ? (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) : null;
     }
 
@@ -370,8 +428,11 @@ public sealed partial class FeedFetcher(
             : null;
     }
 
-    [GeneratedRegex(@"<img\b[^>]*?\bsrc\s*=\s*[""']([^""']+)[""']", RegexOptions.IgnoreCase)]
-    private static partial Regex ImgSrc();
+    [GeneratedRegex(@"<img\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex ImgTag();
+
+    [GeneratedRegex(@"<meta\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex MetaTags();
 
     [GeneratedRegex(@"<link\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex LinkTag();

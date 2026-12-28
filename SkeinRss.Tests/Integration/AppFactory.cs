@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using SkeinRss.Data;
 using SkeinRss.Services.Feeds;
 using SkeinRss.Services.Search;
@@ -32,6 +33,8 @@ public class FakeFeedFetcher : IFeedFetcher
         return Task.FromResult(new FetchResult(false, _feeds[url], "\"etag\"", null));
     }
 
+    public Task<string?> FindPageImageAsync(string pageUrl, CancellationToken ct) => Task.FromResult<string?>(null);
+
     public Task<DiscoveryResult> DiscoverAsync(string url, CancellationToken ct) =>
         _feeds.TryGetValue(url, out var feed)
             ? Task.FromResult(new DiscoveryResult(url, feed))
@@ -56,6 +59,36 @@ public class FakeSearchProvider : IFeedSearchProvider
         ]);
 }
 
+/// <summary>Keeps the warnings and errors the app logs, so tests can check them.</summary>
+public sealed class CapturedLogs : Microsoft.Extensions.Logging.ILoggerProvider
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _lines = new();
+
+    public IReadOnlyList<string> Lines => [.. _lines];
+
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new Capture(_lines);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Capture(System.Collections.Concurrent.ConcurrentQueue<string> lines) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => level >= Microsoft.Extensions.Logging.LogLevel.Warning;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(level))
+            {
+                lines.Enqueue(formatter(state, exception));
+            }
+        }
+    }
+}
+
 /// <summary>The whole web app on an in-memory server, with a temporary database and fake feeds.</summary>
 public class AppFactory(
     bool allowRegistration = true, bool diagnostics = false, string? devSignInEmail = null, string environment = "Development")
@@ -68,6 +101,9 @@ public class AppFactory(
 
     public FakeFeedFetcher Fetcher { get; } = new();
 
+    /// <summary>Warnings and errors the app logged.</summary>
+    public CapturedLogs Logs { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
@@ -77,6 +113,7 @@ public class AppFactory(
         // Tests drive refreshes themselves.
         builder.UseSetting("Feeds:BackgroundRefreshInterval", "00:00:00");
         builder.UseSetting("Diagnostics:Enabled", diagnostics ? "true" : "false");
+        builder.ConfigureLogging(l => l.AddProvider(Logs));
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IFeedFetcher>();

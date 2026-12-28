@@ -10,6 +10,12 @@ public class AuthOptions
     public int MinPasswordLength { get; set; } = 8;
 
     /// <summary>
+    /// Takes the client address from the X-Forwarded-For header, so logs show the visitor and not the reverse proxy.
+    /// Turn it on only when the app is reachable through the proxy alone: otherwise anyone can forge the header.
+    /// </summary>
+    public bool TrustForwardedHeaders { get; set; }
+
+    /// <summary>
     /// Development only: every request is signed in as the existing account with this email, so no login is needed.
     /// Ignored (with a warning) in any other environment. Empty by default.
     /// </summary>

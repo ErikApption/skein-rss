@@ -1,5 +1,5 @@
 @* One story. The same news from several feeds is one card: the major source on top, the others listed below. *@
-<article class="tile @(Tile.IsRead ? "read" : "")" data-story="@Tile.Id">
+<article class="tile @(Tile.IsRead ? "read" : "") @(_menuOpen ? "menu-open" : "")" data-story="@Tile.Id">
     <div class="tile-thumb">
         @if (Tile.ImageUrl is not null)
         {
@@ -56,7 +56,8 @@
             </div>
         }
 
-        <div class="tile-actions">
+        @* On small screens the three buttons fold into the menu opened by this button; see app.css. *@
+        <div class="tile-actions" id="@MenuId">
             <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="ToggleReadLaterAsync"
                       AriaLabel="@(Tile.IsReadLater ? "Saved" : "Save")" title="@(Tile.IsReadLater ? "Saved" : "Save")">
                 <LucideIcon Name="bookmark" Size="16" Class="icon" /><span class="action-label">@(Tile.IsReadLater ? "Saved" : "Save")</span>
@@ -84,6 +85,15 @@
             }
         </div>
     </div>
+
+    <button type="button" class="tile-menu-toggle" @onclick="ToggleMenu"
+            aria-label="Story actions" aria-haspopup="true" aria-expanded="@(_menuOpen ? "true" : "false")" aria-controls="@MenuId">
+        <LucideIcon Name="ellipsis" Size="16" Class="icon" />
+    </button>
+    @if (_menuOpen)
+    {
+        <div class="tile-menu-backdrop" @onclick="CloseMenu"></div>
+    }
 </article>
 
 @code {
@@ -121,8 +131,23 @@
 
     private Task OpenAsync() => OnOpen.InvokeAsync(Tile);
 
-    private Task ToggleReadLaterAsync() => OnToggleReadLater.InvokeAsync(Tile);
-    private Task MarkReadAsync() => OnMarkRead.InvokeAsync(Tile);
-    private Task NotInterestedAsync() => OnNotInterested.InvokeAsync(Tile);
-    private Task InterestedAsync() => OnInterested.InvokeAsync(Tile);
+    /// <summary>Whether the small-screen actions menu is open. Has no effect on wide screens.</summary>
+    private bool _menuOpen;
+
+    private string MenuId => $"story-actions-{Tile.Id}";
+
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+    private void CloseMenu() => _menuOpen = false;
+
+    private Task ToggleReadLaterAsync() => Choose(OnToggleReadLater);
+    private Task MarkReadAsync() => Choose(OnMarkRead);
+    private Task NotInterestedAsync() => Choose(OnNotInterested);
+    private Task InterestedAsync() => Choose(OnInterested);
+
+    /// <summary>Closes the menu and raises the chosen action.</summary>
+    private Task Choose(EventCallback<StoryTile> action)
+    {
+        _menuOpen = false;
+        return action.InvokeAsync(Tile);
+    }
 }

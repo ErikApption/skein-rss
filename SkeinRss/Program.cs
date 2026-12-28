@@ -1,5 +1,6 @@
 using BlazorBlueprint.Components;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SkeinRss.Auth;
@@ -113,6 +114,15 @@ builder.Services.AddHttpClient<IFeedSearchProvider, FeedlySearchProvider>(Feedly
 
 // --- Pipeline -------------------------------------------------------------------------------
 var app = builder.Build();
+
+if (auth.TrustForwardedHeaders)
+{
+    var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor };
+    // The proxy is not on loopback (in Docker it is another container), and the setting says it is the only way in.
+    forwarded.KnownIPNetworks.Clear();
+    forwarded.KnownProxies.Clear();
+    app.UseForwardedHeaders(forwarded);
+}
 
 if (config.GetValue("Database:MigrateOnStartup", true))
 {
