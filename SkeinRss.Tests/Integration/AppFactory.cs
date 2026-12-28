@@ -73,6 +73,7 @@ public class AppFactory(bool allowRegistration = true, bool diagnostics = false)
         builder.UseSetting("Auth:AllowRegistration", allowRegistration ? "true" : "false");
         // Tests drive refreshes themselves.
         builder.UseSetting("Feeds:BackgroundRefreshInterval", "00:00:00");
+        builder.UseSetting("Tagging:WorkerInterval", "00:00:00");
         builder.UseSetting("Diagnostics:Enabled", diagnostics ? "true" : "false");
         builder.ConfigureServices(services =>
         {

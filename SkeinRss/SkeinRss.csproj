@@ -12,6 +12,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Built into the app; Tagging:TopicsPath can point to another topics file. -->
+    <EmbeddedResource Include="Services\Tagging\topics.json" LogicalName="SkeinRss.Services.Tagging.topics.json" />
+    <EmbeddedResource Include="Services\Tagging\place-aliases.json" LogicalName="SkeinRss.Services.Tagging.place-aliases.json" />
+    <Content Remove="Services\Tagging\*.json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="SkeinRss.Tests" />
   </ItemGroup>
 

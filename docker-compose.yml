@@ -11,7 +11,7 @@ services:
       Feeds__SummaryHtml: "Strip"        # Strip | Keep
       Stories__CategoryMode: "LeadItem"  # LeadItem | WithinCategory
     volumes:
-      - skein-data:/data                 # SQLite database and the keys that protect sign-in cookies
+      - skein-data:/data                 # SQLite database, sign-in keys, tagging models in /data/models
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q 200 <&3'"]
       interval: 30s

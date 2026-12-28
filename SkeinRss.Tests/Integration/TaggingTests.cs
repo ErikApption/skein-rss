@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -5,40 +6,51 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SkeinRss.Data;
 using SkeinRss.Services.Feeds;
 using SkeinRss.Services.Tagging;
+using SkeinRss.Tests.Unit;
 
 namespace SkeinRss.Tests.Integration;
 
-/// <summary>Tags the way the model would, for the test's own words: "match" is Sports, anything else Business.</summary>
-public sealed class FakeArticleTagger : IArticleTagger
-{
-    public bool IsAvailable { get; set; } = true;
-
-    public int Calls { get; private set; }
-
-    public IReadOnlyList<string?> Tag(IReadOnlyList<TagInput> articles)
-    {
-        Calls++;
-        return [.. articles.Select(a => IsAvailable ? (a.Title.Contains("match") ? "Sports" : "Business") : null)];
-    }
-}
-
+/// <summary>The tagging queue against a real database: refresh, background runs, storage, and what the reader gets.</summary>
 [TestFixture]
 public class TaggingTests
 {
     private AppFactory _factory = null!;
-    private FakeArticleTagger _tagger = null!;
     private WebApplicationFactory<Program> _app = null!;
+    private FakeCoarse _coarse = null!;
+    private FakeScorer _scorer = null!;
+    private FakePlaces _places = null!;
+    private readonly List<IReadOnlyCollection<long>> _notified = [];
 
     [SetUp]
     public void SetUp()
     {
         _factory = new AppFactory();
-        _tagger = new FakeArticleTagger();
-        _app = _factory.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        _coarse = new FakeCoarse("Sports");
+        // Football fits sports articles, nothing else reaches the threshold.
+        _scorer = new FakeScorer(h => h.Contains("soccer", StringComparison.Ordinal) ? 0.95 : 0.1);
+        _places = new FakePlaces("Manchester");
+        _app = CreateApp();
+    }
+
+    /// <summary>The app with the fake models. The real ones are never loaded.</summary>
+    private WebApplicationFactory<Program> CreateApp(int maxItemsPerRun = 25)
+    {
+        var app = _factory.WithWebHostBuilder(b =>
         {
-            s.RemoveAll<IArticleTagger>();
-            s.AddSingleton<IArticleTagger>(_tagger);
-        }));
+            b.UseSetting("Tagging:MaxItemsPerRun", maxItemsPerRun.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            b.ConfigureServices(s =>
+            {
+                s.RemoveAll<IArticleTagger>();
+                s.RemoveAll<IZeroShotScorer>();
+                s.RemoveAll<IPlaceExtractor>();
+                s.AddSingleton<IArticleTagger>(_coarse);
+                s.AddSingleton<IZeroShotScorer>(_scorer);
+                s.AddSingleton<IPlaceExtractor>(_places);
+            });
+        });
+        _notified.Clear();
+        app.Services.GetRequiredService<IFeedUpdateNotifier>().FeedsUpdated += ids => _notified.Add(ids);
+        return app;
     }
 
     [TearDown]
@@ -48,76 +60,169 @@ public class TaggingTests
         _factory.Dispose();
     }
 
-    private static ParsedFeed Feed(params (string Guid, string Title)[] items) =>
+    private static ParsedFeed Feed(params (string Guid, string Title, int MinutesAgo)[] items) =>
         new("Outlet", "http://site.test", null,
             items.Select(i => new ParsedItem(i.Guid, i.Title, $"http://site.test/{i.Guid}", "Summary text.", false, null, null,
-                DateTime.UtcNow.AddMinutes(-5))).ToList());
+                DateTime.UtcNow.AddMinutes(-i.MinutesAgo))).ToList());
 
-    private async Task<Updates> Updates(string user)
+    private async Task<T> InScope<T>(Func<IServiceProvider, Task<T>> action)
     {
-        using var scope = _app.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<IUpdatesService>().GetAsync(user, 1, default);
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider);
     }
 
-    private async Task Follow(string user, string url)
-    {
-        using var scope = _app.Services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<ISubscriptionManager>().AddAsync(user, url, ["news"], null, default);
-    }
+    private Task<Updates> Updates(string user) =>
+        InScope(s => s.GetRequiredService<IUpdatesService>().GetAsync(user, 1, default));
+
+    private Task<SubscriptionInfo> Follow(string user, string url) =>
+        InScope(s => s.GetRequiredService<ISubscriptionManager>().AddAsync(user, url, ["news"], null, default));
+
+    private Task<int> RunWorker() => _app.Services.GetRequiredService<ITaggingRunner>().RunOnceAsync(default);
+
+    private Task<List<FeedItem>> Items() =>
+        InScope(s => s.GetRequiredService<AppDbContext>().FeedItems.AsNoTracking().Include(i => i.Tags).OrderBy(i => i.Id).ToListAsync());
 
     private static IEnumerable<UpdatesItem> Leads(Updates updates) =>
         updates.Categories.SelectMany(c => c.Stories).Select(s => s.Lead);
 
-    [Test]
-    public async Task New_items_are_tagged_when_the_feed_is_refreshed()
+    private async Task<string> UserWithFeed(params (string Guid, string Title, int MinutesAgo)[] items)
     {
-        _factory.Fetcher.Set("http://a.test/rss", Feed(("1", "Cup final match report"), ("2", "Quarterly earnings beat forecasts")));
+        _factory.Fetcher.Set("http://a.test/rss", Feed(items));
         var user = await _factory.CreateUserAsync();
         await Follow(user, "http://a.test/rss");
-
-        var leads = Leads(await Updates(user)).ToDictionary(l => l.Title, l => l.Tag);
-
-        leads.Should().BeEquivalentTo(new Dictionary<string, string?>
-        {
-            ["Cup final match report"] = "Sports",
-            ["Quarterly earnings beat forecasts"] = "Business",
-        });
+        return user;
     }
 
     [Test]
-    public async Task Items_stay_untagged_while_the_model_is_missing_and_get_tagged_once_it_is_there()
+    public async Task A_refresh_stores_items_without_running_any_model()
     {
-        _tagger.IsAvailable = false;
-        _factory.Fetcher.Set("http://a.test/rss", Feed(("1", "Cup final match report")));
-        var user = await _factory.CreateUserAsync();
-        await Follow(user, "http://a.test/rss");
-        Leads(await Updates(user)).Single().Tag.Should().BeNull();
+        var user = await UserWithFeed(("1", "Cup final match report", 5));
 
-        _tagger.IsAvailable = true;
-        await ExpireCache();
+        var leads = Leads(await Updates(user)).ToList();
 
-        Leads(await Updates(user)).Single().Tag.Should().Be("Sports");
+        leads.Should().ContainSingle().Which.Tags.Should().BeNull();
+        _coarse.Calls.Should().Be(0);
+        _scorer.Asked.Should().BeEmpty();
+        _places.Texts.Should().BeEmpty();
     }
 
     [Test]
-    public async Task A_tagged_item_is_not_sent_to_the_model_again()
+    public async Task The_worker_tags_new_items_and_the_reader_then_shows_topics_and_places()
     {
-        _factory.Fetcher.Set("http://a.test/rss", Feed(("1", "Cup final match report")));
-        var user = await _factory.CreateUserAsync();
-        await Follow(user, "http://a.test/rss");
+        var user = await UserWithFeed(("1", "Cup final match report", 5));
         await Updates(user);
-        var callsAfterFirst = _tagger.Calls;
+        _notified.Clear();
 
-        await ExpireCache();
-        await Updates(user);
+        (await RunWorker()).Should().Be(1);
 
-        _tagger.Calls.Should().Be(callsAfterFirst);
+        var tags = Leads(await Updates(user)).Single().Tags!;
+        tags.Topics.Should().Equal("Football");
+        tags.Places.Should().Equal("Manchester");
+        var item = (await Items()).Single();
+        item.Tag.Should().Be("Sports");
+        item.TaggedUtc.Should().NotBeNull();
+        _notified.Should().ContainSingle("the worker tells open pages to reload").Which.Should().Equal(item.FeedId);
     }
 
-    private async Task ExpireCache()
+    [Test]
+    public async Task A_run_takes_the_newest_items_first_up_to_the_cap()
     {
-        using var scope = _app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Feeds.ExecuteUpdateAsync(s => s.SetProperty(f => f.LastFetchedUtc, new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        _app.Dispose();
+        _app = CreateApp(maxItemsPerRun: 2);
+        var user = await UserWithFeed(("old", "Old", 50), ("new", "New", 5), ("mid", "Middle", 20));
+        await Updates(user);
+
+        (await RunWorker()).Should().Be(2);
+
+        (await Items()).Where(i => i.TaggedUtc != null).Select(i => i.Guid).Should().BeEquivalentTo(["new", "mid"]);
+        (await RunWorker()).Should().Be(1);
+        (await RunWorker()).Should().Be(0);
+    }
+
+    [Test]
+    public async Task A_tagged_item_is_not_tagged_again()
+    {
+        var user = await UserWithFeed(("1", "Cup final match report", 5));
+        await Updates(user);
+        await RunWorker();
+        var asked = _scorer.Asked.Count;
+
+        (await RunWorker()).Should().Be(0);
+
+        _scorer.Asked.Should().HaveCount(asked);
+    }
+
+    [Test]
+    public async Task A_failing_item_is_retried_until_the_attempts_cap_then_left_alone()
+    {
+        var user = await UserWithFeed(("1", "Cup final match report", 5));
+        await Updates(user);
+        _places.Throws = true;
+
+        var taken = new[] { await RunWorker(), await RunWorker(), await RunWorker(), await RunWorker() };
+
+        taken.Should().Equal(1, 1, 1, 0);
+        var item = (await Items()).Single();
+        item.TagAttempts.Should().Be(3);
+        item.TaggedUtc.Should().BeNull();
+        item.Tags.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task Without_models_the_worker_does_nothing()
+    {
+        _scorer.IsAvailable = false;
+        _places.IsAvailable = false;
+        var user = await UserWithFeed(("1", "Cup final match report", 5));
+        await Updates(user);
+
+        (await RunWorker()).Should().Be(0);
+
+        (await Items()).Single().TaggedUtc.Should().BeNull();
+    }
+
+    [Test]
+    public async Task Retagging_replaces_the_tags_and_reuses_the_stored_class()
+    {
+        var user = await UserWithFeed(("1", "Cup final match report", 5));
+        await Updates(user);
+        await RunWorker();
+        await InScope(s => s.GetRequiredService<AppDbContext>().FeedItems.ExecuteUpdateAsync(u => u.SetProperty(i => i.TaggedUtc, (DateTime?)null)));
+        var coarseCalls = _coarse.Calls;
+
+        await RunWorker();
+
+        _coarse.Calls.Should().Be(coarseCalls, "the stored class is reused");
+        var item = (await Items()).Single();
+        item.Tags.Select(t => (t.Kind, t.Name)).Should().Equal((ItemTagKind.Topic, "Football"), (ItemTagKind.Place, "Manchester"));
+    }
+
+    [Test]
+    public async Task Purging_an_item_deletes_its_tags()
+    {
+        var user = await UserWithFeed(("1", "Cup final match report", 5));
+        await Updates(user);
+        await RunWorker();
+        var feedId = (await Items()).Single().FeedId;
+
+        await InScope(s => FeedRefreshService.PurgeOldItemsAsync(s.GetRequiredService<AppDbContext>(), feedId, DateTime.UtcNow.AddDays(1), default));
+
+        (await InScope(s => s.GetRequiredService<AppDbContext>().ItemTags.CountAsync())).Should().Be(0);
+    }
+
+    [Test]
+    public async Task Saved_stories_carry_their_tags()
+    {
+        var user = await UserWithFeed(("1", "Cup final match report", 5));
+        await Updates(user);
+        await RunWorker();
+        var itemId = (await Items()).Single().Id;
+        var store = _app.Services.GetRequiredService<SkeinRss.Reader.IReaderStateStore>();
+        await store.ToggleReadLaterAsync(user, itemId, default);
+
+        var snapshot = await store.LoadAsync(user, default);
+
+        snapshot.ReadLater.Single().Tags!.Topics.Should().Equal("Football");
+        snapshot.ReadLater.Single().Tags!.Places.Should().Equal("Manchester");
     }
 }

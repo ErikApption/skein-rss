@@ -37,8 +37,39 @@ public class FeedItem
     public string? ImageUrl { get; set; }
     public DateTime PublishedUtc { get; set; }
 
-    /// <summary>What the article is about, from the tagging model (World, Sports, Business, Sci/Tech). Null until it has been tagged.</summary>
+    /// <summary>
+    /// The coarse class from stage 1 of tagging (World, Sports, Business, Sci/Tech). Not shown: it picks which topics
+    /// stage 2 scores. Null until it has been classified.
+    /// </summary>
     public string? Tag { get; set; }
+
+    /// <summary>When the background tagging finished with this item. Null while it waits to be tagged.</summary>
+    public DateTime? TaggedUtc { get; set; }
+
+    /// <summary>Failed tagging runs. Past <see cref="SkeinRss.Options.TaggingOptions.MaxAttempts"/> the item is left untagged.</summary>
+    public int TagAttempts { get; set; }
+
+    public List<ItemTag> Tags { get; set; } = [];
+}
+
+public enum ItemTagKind
+{
+    /// <summary>A topic from the zero-shot model, such as "AI" or "Football".</summary>
+    Topic = 1,
+    /// <summary>A place the NER model found, such as "Paris".</summary>
+    Place = 2,
+}
+
+/// <summary>A tag shown on an article. The rows of an item are in display order (by id) within each kind.</summary>
+public class ItemTag
+{
+    public long Id { get; set; }
+    public long FeedItemId { get; set; }
+    public FeedItem? FeedItem { get; set; }
+    public ItemTagKind Kind { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>How sure the topic model was, 0 to 1. Null for places.</summary>
+    public double? Score { get; set; }
 }
 
 public enum InteractionKind

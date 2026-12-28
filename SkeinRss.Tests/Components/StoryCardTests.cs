@@ -1,6 +1,7 @@
 using Bunit;
 using SkeinRss.Components.Shared;
 using SkeinRss.Reader;
+using SkeinRss.Services.Tagging;
 
 namespace SkeinRss.Tests.Components;
 
@@ -243,30 +244,42 @@ public class StoryCardTests : ComponentTests
         Render(Make.Tile(isRead: true)).FindAll(".tile-actions button.mark-read").Should().BeEmpty();
 
     // ---- Tags ----
-    [Test]
-    public void The_tag_is_shown_under_the_headline_in_its_own_color()
-    {
-        var cut = Render(Make.Tile() with { Tag = "Sports" });
+    private static StoryTile Tagged(string[] topics, string[] places) => Make.Tile() with { Tags = new ArticleTags(topics, places) };
 
-        var tag = cut.Find(".tile-tag");
-        tag.TextContent.Should().Be("Sports");
-        tag.GetAttribute("style").Should().Contain("--tag-l:").And.Contain("--tag-d:");
-        cut.Find(".tile-title").NextElementSibling!.ClassList.Should().Contain("tile-tag");
+    [Test]
+    public void The_tags_are_shown_right_under_the_headline_topics_then_places()
+    {
+        var cut = Render(Tagged(["Football", "Esports"], ["Manchester"]));
+
+        cut.Find(".tile-title").NextElementSibling!.ClassList.Should().Contain("tile-tags");
+        cut.FindAll(".tile-tag").Select(t => t.TextContent.Trim()).Should().Equal("Football", "Esports", "Manchester");
+        cut.FindAll(".tile-tag.topic").Should().HaveCount(2);
+        cut.FindAll(".tile-tag.place").Should().ContainSingle();
     }
 
     [Test]
-    public void Each_tag_gets_a_different_color()
+    public void Only_places_have_a_pin()
     {
-        var styles = new[] { "World", "Sports", "Business", "Sci/Tech" }
-            .Select(tag => Render(Make.Tile() with { Tag = tag }).Find(".tile-tag").GetAttribute("style"))
-            .ToList();
+        var cut = Render(Tagged(["Football"], ["Manchester"]));
 
+        cut.Find(".tile-tag.place svg").Should().NotBeNull();
+        cut.FindAll(".tile-tag.topic svg").Should().BeEmpty();
+    }
+
+    [Test]
+    public void Every_tag_has_its_own_color()
+    {
+        var cut = Render(Tagged(["World", "Sports", "Business", "AI", "Gaming"], ["Paris", "Berlin"]));
+
+        var styles = cut.FindAll(".tile-tag").Select(t => t.GetAttribute("style")).ToList();
+        styles.Should().OnlyContain(s => s!.Contains("--tag-l:") && s.Contains("--tag-d:"));
         styles.Should().OnlyHaveUniqueItems();
     }
 
     [Test]
-    public void A_story_without_a_tag_has_no_tag_chip()
+    public void A_story_without_tags_has_no_tag_row()
     {
-        Render(Make.Tile()).FindAll(".tile-tag").Should().BeEmpty();
+        Render(Make.Tile()).FindAll(".tile-tags").Should().BeEmpty();
+        Render(Tagged([], [])).FindAll(".tile-tags").Should().BeEmpty();
     }
 }

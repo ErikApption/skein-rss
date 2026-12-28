@@ -4,6 +4,7 @@ using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using SkeinRss.Reader;
+using SkeinRss.Services.Tagging;
 
 namespace SkeinRss.Tests.Components;
 
@@ -37,6 +38,7 @@ public abstract class ComponentTests
         Reader = new FakeReader();
         Ctx.Services.AddSingleton<IReaderService>(Reader);
         Ctx.Services.AddScoped<CurrentUser>();
+        Ctx.Services.AddSingleton<ITopicCatalog>(new TopicCatalog(TopicCatalog.BuiltInJson(), ["World", "Sports", "Business", "Sci/Tech"]));
         Ctx.Services.AddBlazorBlueprintComponents();
         Auth = Ctx.AddAuthorization();
         Auth.SetAuthorized("reader@example.test");

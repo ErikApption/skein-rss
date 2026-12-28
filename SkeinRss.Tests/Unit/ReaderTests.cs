@@ -6,6 +6,7 @@ using Microsoft.JSInterop;
 using SkeinRss.Data;
 using SkeinRss.Reader;
 using SkeinRss.Services.Feeds;
+using SkeinRss.Services.Tagging;
 
 namespace SkeinRss.Tests.Unit;
 
@@ -627,6 +628,25 @@ public class ReaderServiceTests
         var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
         await h.Reader.ToggleReadLaterAsync(tile);
         h.Store.Calls.Should().Equal((InteractionKind.SavedForLater, 100L));
+    }
+    [Test]
+    public async Task A_tile_carries_the_tags_of_its_lead_item()
+    {
+        var tags = new ArticleTags(["AI", "Software"], ["Berlin"]);
+        var data = Sample();
+        var tech = data.Categories[0].Stories[0];
+        data = data with
+        {
+            Categories = [data.Categories[0] with { Stories = [tech with { Lead = tech.Lead with { Tags = tags } }] }, data.Categories[1]],
+        };
+        var h = Create(updates: new FakeUpdates { Data = data });
+
+        var tiles = await h.Reader.GetTilesAsync(Selection.Today, "", default);
+
+        var tile = tiles.Single(t => t.Title == "Rust ships");
+        tile.Tags.Should().BeSameAs(tags);
+        tile.Alternates.Single().Tags.Should().BeNull();
+        tiles.Single(t => t.Title == "Election night").Tags.Should().BeNull();
     }    [Test]
     public async Task Mark_all_read_covers_what_the_current_filter_shows()
     {

@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227214445_FeedItemTag";
+    public override string LastMigrationId => "20261227222907_RetagItems";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -558,6 +558,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Tag")
                     .HasColumnType("TEXT");
 
+                b.Property<int>("TagAttempts")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("TaggedUtc")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Title")
                     .IsRequired()
                     .HasColumnType("TEXT");
@@ -569,7 +575,36 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("FeedId", "PublishedUtc");
 
+                b.HasIndex("TaggedUtc", "PublishedUtc");
+
                 b.ToTable("FeedItems");
+            });
+
+        modelBuilder.Entity("SkeinRss.Data.ItemTag", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("FeedItemId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("Score")
+                    .HasColumnType("REAL");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FeedItemId");
+
+                b.ToTable("ItemTags");
             });
 
         modelBuilder.Entity("SkeinRss.Data.Subscription", b =>
@@ -715,6 +750,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Feed");
             });
 
+        modelBuilder.Entity("SkeinRss.Data.ItemTag", b =>
+            {
+                b.HasOne("SkeinRss.Data.FeedItem", "FeedItem")
+                    .WithMany("Tags")
+                    .HasForeignKey("FeedItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("FeedItem");
+            });
+
         modelBuilder.Entity("SkeinRss.Data.Subscription", b =>
             {
                 b.HasOne("SkeinRss.Data.Category", "Category")
@@ -755,6 +801,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("SkeinRss.Data.Feed", b =>
             {
                 b.Navigation("Items");
+            });
+
+        modelBuilder.Entity("SkeinRss.Data.FeedItem", b =>
+            {
+                b.Navigation("Tags");
             });
 #pragma warning restore 612, 618
     }

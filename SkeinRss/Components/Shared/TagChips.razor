@@ -1,0 +1,22 @@
+@* The tags of a story under its headline: topics, then places with a pin. Each tag has its own color. *@
+@if (Tags is { IsEmpty: false } tags)
+{
+    <ul class="tile-tags" aria-label="Tags">
+        @foreach (var topic in tags.Topics)
+        {
+            <li class="tile-tag topic" style="@TagColors.CssVariables(TagColors.ForTopic(topic, Catalog))">@topic</li>
+        }
+        @foreach (var place in tags.Places)
+        {
+            <li class="tile-tag place" style="@TagColors.CssVariables(TagColors.ForPlace(place))">
+                <LucideIcon Name="map-pin" Size="11" Class="tag-icon" />@place
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Inject] private ITopicCatalog Catalog { get; set; } = default!;
+
+    [Parameter] public ArticleTags? Tags { get; set; }
+}

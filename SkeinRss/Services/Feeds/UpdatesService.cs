@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using SkeinRss.Data;
 using SkeinRss.Options;
 using SkeinRss.Services.Stories;
+using SkeinRss.Services.Tagging;
 
 namespace SkeinRss.Services.Feeds;
 
@@ -18,7 +19,7 @@ public record UpdatesItem(
     string Author,
     string ImageUrl,
     DateTime PublishedUtc,
-    string? Tag = null);
+    ArticleTags? Tags = null);
 
 public record UpdatesStory(long StoryId, UpdatesItem Lead, IReadOnlyList<UpdatesItem> Alternates, DateTime PublishedUtc);
 
@@ -85,6 +86,7 @@ public sealed class UpdatesService(
             .Take(feedsOptions.Value.MaxItemsPerResponse)
             .ToListAsync(ct);
 
+        var tags = await TagStore.LoadAsync(db, [.. rows.Select(r => r.Id)], ct);
         var subByFeed = subs.ToDictionary(s => s.FeedId);
         var byCategoryMode = storiesOptions.Value.CategoryMode == StoryCategoryMode.WithinCategory;
         var itemsById = rows.ToDictionary(r => r.Id);
@@ -130,7 +132,7 @@ public sealed class UpdatesService(
             item.Author ?? "",
             item.ImageUrl ?? "",
             DateTime.SpecifyKind(item.PublishedUtc, DateTimeKind.Utc),
-            item.Tag);
+            tags.GetValueOrDefault(item.Id));
 
         var maxAlternates = storiesOptions.Value.MaxAlternates;
         var byCategory = groups.GroupBy(g => subByFeed[itemsById[g.LeadId].FeedId].CategoryId);

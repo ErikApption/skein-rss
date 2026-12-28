@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SkeinRss.Data;
+using SkeinRss.Services.Tagging;
 
 namespace SkeinRss.Reader;
 
@@ -84,13 +85,14 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
             var items = await db.FeedItems.AsNoTracking().Include(i => i.Feed)
                 .Where(i => chunk.Contains(i.Id))
                 .ToListAsync(ct);
-            items.ForEach(i => articles[i.Id] = ToArticle(i, customTitles.GetValueOrDefault(i.FeedId)));
+            var tags = await TagStore.LoadAsync(db, [.. items.Select(i => i.Id)], ct);
+            items.ForEach(i => articles[i.Id] = ToArticle(i, customTitles.GetValueOrDefault(i.FeedId), tags.GetValueOrDefault(i.Id)));
         }
 
         return articles;
     }
 
-    private static SavedArticle ToArticle(FeedItem item, string? customTitle) =>
+    private static SavedArticle ToArticle(FeedItem item, string? customTitle, ArticleTags? tags) =>
         new(
             item.Id,
             item.Title,
@@ -101,7 +103,7 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
             item.ImageUrl,
             new DateTimeOffset(DateTime.SpecifyKind(item.PublishedUtc, DateTimeKind.Utc)),
             item.Feed.AccentColor,
-            item.Tag);
+            tags);
 
     // ---- Changing --------------------------------------------------------------------------
 

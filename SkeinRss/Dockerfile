@@ -19,7 +19,9 @@ COPY --from=build /app .
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     ConnectionStrings__Default="Data Source=/data/rssfeed.db" \
     DataProtection__KeysPath=/data/keys \
-    Tagging__ModelPath=/data/models/ag-news
+    Tagging__ModelPath=/data/models/ag-news \
+    Tagging__TopicModelPath=/data/models/deberta-nli \
+    Tagging__PlaceModelPath=/data/models/ner
 
 RUN mkdir -p /data && chown -R $APP_UID /data
 USER $APP_UID

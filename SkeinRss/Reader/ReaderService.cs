@@ -507,7 +507,7 @@ public sealed partial class ReaderService(
                 published,
                 AgeFormatter.FormatAge(now - published),
                 feed?.AccentColor,
-                i.Tag);
+                i.Tags);
         }
 
         var stories = updates.Categories
@@ -576,7 +576,7 @@ public sealed partial class ReaderService(
                 State.IsReadLater(lead.Id),
                 story.Alternates.Select(a => a with { Age = AgeFormatter.FormatAge(now - a.Published) }).ToList(),
                 lead.AccentColor,
-                lead.Tag));
+                lead.Tags));
             previousDay = day;
         }
 
@@ -597,12 +597,12 @@ public sealed partial class ReaderService(
             a.Published,
             "",
             a.AccentColor,
-            a.Tag);
+            a.Tags);
         return new StoryData(a.Id, 0, item, [], a.Published);
     }
 
     private static SavedArticle ToSaved(StoryTile t) =>
-        new(t.Id, t.Title, t.Summary, t.Source, t.SourceIcon, t.Link?.AbsoluteUri ?? "", t.ImageUrl?.AbsoluteUri, t.Published, t.AccentColor, t.Tag);
+        new(t.Id, t.Title, t.Summary, t.Source, t.SourceIcon, t.Link?.AbsoluteUri ?? "", t.ImageUrl?.AbsoluteUri, t.Published, t.AccentColor, t.Tags);
 
     private static FollowedSource ToSource(SubscriptionInfo s) =>
         new(s.SubscriptionId, s.Title, s.FeedUrl, s.CategoryName, s.CategoryIsAuto, IconOrFavicon(s.IconUrl, s.SiteUrl));

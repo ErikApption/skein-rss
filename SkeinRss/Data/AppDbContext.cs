@@ -10,6 +10,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<ArticleInteraction> ArticleInteractions => Set<ArticleInteraction>();
+    public DbSet<ItemTag> ItemTags => Set<ItemTag>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -26,6 +27,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(x => new { x.FeedId, x.Guid }).IsUnique();
             e.HasIndex(x => new { x.FeedId, x.PublishedUtc });
             e.HasOne(x => x.Feed).WithMany(x => x.Items).HasForeignKey(x => x.FeedId).OnDelete(DeleteBehavior.Cascade);
+            // The tagging worker's queue: untagged items, newest first.
+            e.HasIndex(x => new { x.TaggedUtc, x.PublishedUtc });
+        });
+
+        builder.Entity<ItemTag>(e =>
+        {
+            e.HasIndex(x => x.FeedItemId);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.HasOne(x => x.FeedItem).WithMany(x => x.Tags).HasForeignKey(x => x.FeedItemId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Category>(e =>
