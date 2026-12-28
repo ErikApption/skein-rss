@@ -48,6 +48,60 @@
         }
     };
     var tileSnapshot = null;
+
+    // Reports a story as seen once it has been on screen for 30 seconds (at least half of it visible, tab in front).
+    // The page calls trackSeen after each render; tiles already watched are skipped, and each story is reported once.
+    var SEEN_MS = 30000;
+    var seen = { ref: null, observer: null, state: new Map(), reported: new Set() };
+    function seenUpdate(el, visible) {
+        var s = seen.state.get(el);
+        if (!s) { s = { visible: false, timer: null }; seen.state.set(el, s); }
+        if (visible !== null) { s.visible = visible; }
+        var id = el.dataset.story;
+        var should = s.visible && !document.hidden && !seen.reported.has(id);
+        if (should && !s.timer) {
+            s.timer = setTimeout(function () {
+                s.timer = null;
+                if (seen.reported.has(id) || !seen.ref) { return; }
+                seen.reported.add(id);
+                seen.ref.invokeMethodAsync("OnSeen", Number(id)).catch(function () { seen.reported.delete(id); });
+            }, SEEN_MS);
+        } else if (!should && s.timer) {
+            clearTimeout(s.timer);
+            s.timer = null;
+        }
+    }
+    document.addEventListener("visibilitychange", function () {
+        seen.state.forEach(function (_, el) { seenUpdate(el, null); });
+    });
+    window.skein.trackSeen = function (ref) {
+        seen.ref = ref;
+        if (!seen.observer) {
+            seen.observer = new IntersectionObserver(function (entries) {
+                entries.forEach(function (e) { seenUpdate(e.target, e.isIntersecting); });
+            }, { threshold: 0.5 });
+        }
+        var current = new Set(document.querySelectorAll(".stories .tile[data-story]"));
+        seen.state.forEach(function (s, el) {
+            if (!current.has(el)) {
+                if (s.timer) { clearTimeout(s.timer); }
+                seen.observer.unobserve(el);
+                seen.state.delete(el);
+            }
+        });
+        current.forEach(function (el) {
+            if (!seen.state.has(el)) {
+                seen.state.set(el, { visible: false, timer: null });
+                seen.observer.observe(el);
+            }
+        });
+    };
+    window.skein.stopTrackingSeen = function () {
+        seen.state.forEach(function (s) { if (s.timer) { clearTimeout(s.timer); } });
+        seen.state.clear();
+        if (seen.observer) { seen.observer.disconnect(); seen.observer = null; }
+        seen.ref = null;
+    };
     // "Install app" button. Browsers that can install the site fire beforeinstallprompt; the button is
     // in App.razor, outside the Blazor root, and stays hidden until then.
     var installEvent = null;

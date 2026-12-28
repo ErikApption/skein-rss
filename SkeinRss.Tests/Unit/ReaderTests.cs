@@ -11,6 +11,20 @@ namespace SkeinRss.Tests.Unit;
 
 public class AgeFormatterTests
 {
+    [Test]
+    public void Refresh_updates_the_ages_of_a_tile_and_its_other_sources()
+    {
+        var now = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+        var other = new ArticleItem(2, 1, "T", "", "B", null, null, null, now.AddMinutes(-40), "10m");
+        var tile = new StoryTile(1, "T", "", "A", null, null, null, now.AddMinutes(-30), "5m", "Dec 23, 2026", false, false, false, [other]);
+
+        var refreshed = AgeFormatter.Refresh(tile, now);
+
+        refreshed.Age.Should().Be("30m");
+        refreshed.Alternates.Single().Age.Should().Be("40m");
+        AgeFormatter.Refresh(refreshed, now).Should().BeSameAs(refreshed);
+    }
+
     [TestCase(0, "1m")]
     [TestCase(5, "5m")]
     [TestCase(59, "59m")]
@@ -253,6 +267,7 @@ public class ReaderServiceTests
         {
             Calls.Add((InteractionKind.Opened, leadItemId));
             _read.Add(leadItemId);
+            _markedRead.Remove(leadItemId);
             _recent.RemoveAll(a => a.Id == leadItemId);
             if (catalog(leadItemId) is { } article)
             {
@@ -262,11 +277,41 @@ public class ReaderServiceTests
             return MarkReadAsync(userId, otherItemIds, ct);
         }
 
-        public Task MarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct)
+        public Task<IReadOnlyList<long>> MarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct)
         {
             var added = itemIds.Distinct().Where(id => !_read.Contains(id)).ToList();
             Calls.AddRange(added.Select(id => (InteractionKind.MarkedRead, id)));
             _read.UnionWith(added);
+            _markedRead.UnionWith(added);
+            return Task.FromResult<IReadOnlyList<long>>(added);
+        }
+
+        /// <summary>Items read only through "marked read" rows, which an undo can take back.</summary>
+        private readonly HashSet<long> _markedRead = [];
+
+        public Task<IReadOnlyList<long>> UndoMarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct)
+        {
+            var unread = itemIds.Where(_markedRead.Contains).ToList();
+            _markedRead.ExceptWith(unread);
+            _read.ExceptWith(unread);
+            return Task.FromResult<IReadOnlyList<long>>(unread);
+        }
+
+        public Task NotInterestedAsync(string userId, long leadItemId, IReadOnlyCollection<long> otherItemIds, CancellationToken ct)
+        {
+            Calls.Add((InteractionKind.NotInterested, leadItemId));
+            _read.Add(leadItemId);
+            _markedRead.Remove(leadItemId);
+            return MarkReadAsync(userId, otherItemIds, ct);
+        }
+
+        public Task MarkSeenAsync(string userId, long itemId, CancellationToken ct)
+        {
+            if (!Calls.Contains((InteractionKind.Seen, itemId)))
+            {
+                Calls.Add((InteractionKind.Seen, itemId));
+            }
+
             return Task.CompletedTask;
         }
 
@@ -620,6 +665,38 @@ public class ReaderServiceTests
         await h.Reader.MarkAllReadAsync(Selection.Today, "", default);
         h.Store.Calls.Should().Equal((InteractionKind.MarkedRead, 200L));
     }
+    [Test]
+    public async Task Seeing_a_story_is_recorded_without_marking_it_read()
+    {
+        var h = Create();
+        await h.Reader.MarkSeenAsync(100);
+        h.Store.Calls.Should().Equal((InteractionKind.Seen, 100L));
+        (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Should().OnlyContain(t => !t.IsRead);
+    }
+
+    [Test]
+    public async Task Not_interested_is_recorded_and_the_story_counts_as_read()
+    {
+        var h = Create();
+        var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
+        await h.Reader.NotInterestedAsync(tile);
+
+        h.Store.Calls.Should().Equal((InteractionKind.NotInterested, 100L), (InteractionKind.MarkedRead, 101L));
+        (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships").IsRead.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task Undoing_mark_all_read_makes_the_stories_unread_again()
+    {
+        var h = Create();
+        var marked = await h.Reader.MarkAllReadAsync(Selection.Today, "", default);
+        marked.Should().NotBeEmpty();
+
+        await h.Reader.UndoMarkAllReadAsync(marked);
+
+        (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Should().OnlyContain(t => !t.IsRead);
+    }
+
     [Test]
     public async Task Saving_a_story_is_recorded_as_saved_for_later()
     {

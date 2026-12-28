@@ -13,6 +13,7 @@ public abstract class ComponentTests
     protected BunitContext Ctx { get; private set; } = null!;
 
     protected FakeReader Reader { get; private set; } = null!;
+    protected ManualTime Time { get; private set; } = null!;
 
     /// <summary>Signed in as reader@example.test. Call <c>SetNotAuthorized()</c> to sign out.</summary>
     protected BunitAuthorizationContext Auth { get; private set; } = null!;
@@ -37,6 +38,10 @@ public abstract class ComponentTests
         Reader = new FakeReader();
         Ctx.Services.AddSingleton<IReaderService>(Reader);
         Ctx.Services.AddScoped<CurrentUser>();
+        Time = new ManualTime(Make.Published.AddHours(1));
+        Ctx.Services.AddSingleton<TimeProvider>(Time);
+        // Existing tests exercise the mark-as-read controls; the default (hidden) is covered by its own tests.
+        Ctx.Services.Configure<SkeinRss.Options.ReaderOptions>(o => o.TrackReadArticles = true);
         Ctx.Services.AddBlazorBlueprintComponents();
         Auth = Ctx.AddAuthorization();
         Auth.SetAuthorized("reader@example.test");

@@ -17,7 +17,7 @@ I decided to build this reader because:
 - **No plan limits.** Follow as many feeds as you like. The only cap is `Feeds:MaxSubscriptionsPerUser`, a safety setting you control (default 500).
 - **Self-hosted, no subscription.** Run it with `dotnet run` or Docker. There is no account with a vendor and nothing to pay for.
 - Today, All, categories and single feeds.
-- Search, mark all read, save for later, recently read, light and dark theme.
+- Search, mark all read, save, recently read, light and dark theme.
 - Follow sources by searching Feedly's public index or by feed or site address, and move them between categories.
 - Inter, self-hosted.
 

@@ -22,6 +22,7 @@ builder.Services.Configure<FeedsOptions>(config.GetSection(FeedsOptions.SectionN
 builder.Services.Configure<StoriesOptions>(config.GetSection(StoriesOptions.SectionName));
 builder.Services.Configure<AuthOptions>(config.GetSection(AuthOptions.SectionName));
 builder.Services.Configure<DiagnosticsOptions>(config.GetSection(DiagnosticsOptions.SectionName));
+builder.Services.Configure<ReaderOptions>(config.GetSection(ReaderOptions.SectionName));
 var auth = config.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
 
 // --- Database ------------------------------------------------------------------------------

@@ -26,8 +26,26 @@ public interface IReaderStateStore
     /// </summary>
     Task OpenAsync(string userId, long leadItemId, IReadOnlyCollection<long> otherItemIds, CancellationToken ct);
 
-    /// <summary>Marks items read without opening them. Items that are read already are left alone.</summary>
-    Task MarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct);
+    /// <summary>
+    /// Marks items read without opening them. Items that are read already are left alone. Returns the items that
+    /// were marked, which are the ones <see cref="UndoMarkReadAsync"/> can give back.
+    /// </summary>
+    Task<IReadOnlyList<long>> MarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct);
+
+    /// <summary>
+    /// Takes back "marked read" for the items. Returns the items that are unread now: an item that was opened or
+    /// marked not interested in the meantime stays read.
+    /// </summary>
+    Task<IReadOnlyList<long>> UndoMarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct);
+
+    /// <summary>
+    /// The user is not interested in a story. The lead is recorded as not interested and the other sources as read.
+    /// Saying it again for the same lead is not recorded again.
+    /// </summary>
+    Task NotInterestedAsync(string userId, long leadItemId, IReadOnlyCollection<long> otherItemIds, CancellationToken ct);
+
+    /// <summary>Records that an item stayed on screen long enough to count as seen. Items seen already are left alone.</summary>
+    Task MarkSeenAsync(string userId, long itemId, CancellationToken ct);
 
     /// <summary>Returns true when the item is now saved, false when it was removed or does not exist.</summary>
     Task<bool> ToggleReadLaterAsync(string userId, long itemId, CancellationToken ct);
@@ -39,7 +57,7 @@ public interface IReaderStateStore
 public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider time) : IReaderStateStore
 {
     private const int ChunkSize = 500;
-    private static readonly InteractionKind[] ReadKinds = [InteractionKind.Opened, InteractionKind.MarkedRead];
+    private static readonly InteractionKind[] ReadKinds = [InteractionKind.Opened, InteractionKind.MarkedRead, InteractionKind.NotInterested];
 
     // ---- Loading ---------------------------------------------------------------------------
 
@@ -110,8 +128,38 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
         await AddAsync(userId, InteractionKind.MarkedRead, otherItemIds, ReadKinds, ct);
     }
 
-    public Task MarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct) =>
+    public Task<IReadOnlyList<long>> MarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct) =>
         AddAsync(userId, InteractionKind.MarkedRead, itemIds, ReadKinds, ct);
+
+    public async Task<IReadOnlyList<long>> UndoMarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct)
+    {
+        var unread = new List<long>();
+        // A loop, because the chunks are changed one after another: SQLite takes one writer at a time.
+        foreach (var chunk in itemIds.Distinct().Chunk(ChunkSize))
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.ArticleInteractions
+                .Where(i => i.UserId == userId && chunk.Contains(i.FeedItemId) && i.Kind == InteractionKind.MarkedRead)
+                .ExecuteDeleteAsync(ct);
+            var stillRead = await db.ArticleInteractions
+                .Where(i => i.UserId == userId && chunk.Contains(i.FeedItemId) && ReadKinds.Contains(i.Kind))
+                .Select(i => i.FeedItemId)
+                .ToListAsync(ct);
+            unread.AddRange(chunk.Except(stillRead));
+        }
+
+        return unread;
+    }
+
+    public async Task NotInterestedAsync(string userId, long leadItemId, IReadOnlyCollection<long> otherItemIds, CancellationToken ct)
+    {
+        await AddAsync(userId, InteractionKind.NotInterested, [leadItemId], [InteractionKind.NotInterested], ct);
+        await AddAsync(userId, InteractionKind.MarkedRead, otherItemIds, ReadKinds, ct);
+    }
+
+    public Task MarkSeenAsync(string userId, long itemId, CancellationToken ct) =>
+        AddAsync(userId, InteractionKind.Seen, [itemId], [InteractionKind.Seen], ct);
 
     public async Task<bool> ToggleReadLaterAsync(string userId, long itemId, CancellationToken ct)
     {
@@ -156,11 +204,12 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
 
     /// <summary>
     /// Adds a row of the kind for each item, in the order given. Items that do not exist any more get none, and
-    /// neither do items that already have a row of one of <paramref name="skipIfHas"/>.
+    /// neither do items that already have a row of one of <paramref name="skipIfHas"/>. Returns the items that got a row.
     /// </summary>
-    private async Task AddAsync(
+    private async Task<IReadOnlyList<long>> AddAsync(
         string userId, InteractionKind kind, IReadOnlyCollection<long> itemIds, IReadOnlyCollection<InteractionKind> skipIfHas, CancellationToken ct)
     {
+        var added = new List<long>();
         // A loop, because the chunks are saved one after another: SQLite takes one writer at a time.
         foreach (var chunk in itemIds.Distinct().Chunk(ChunkSize))
         {
@@ -176,10 +225,13 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
                     .ToListAsync(ct);
 
             var now = time.GetUtcNow().UtcDateTime;
-            db.ArticleInteractions.AddRange(chunk
-                .Where(id => existing.Contains(id) && !skip.Contains(id))
+            var ids = chunk.Where(id => existing.Contains(id) && !skip.Contains(id)).ToList();
+            db.ArticleInteractions.AddRange(ids
                 .Select(id => new ArticleInteraction { UserId = userId, FeedItemId = id, Kind = kind, OccurredUtc = now }));
             await db.SaveChangesAsync(ct);
+            added.AddRange(ids);
         }
+
+        return added;
     }
 }

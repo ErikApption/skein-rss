@@ -54,6 +54,15 @@ public sealed class ReaderState
         }
     }
 
+    /// <summary>Makes the items unread again, to match an undo on the server.</summary>
+    public void MarkUnread(IEnumerable<long> ids)
+    {
+        lock (_gate)
+        {
+            _read.ExceptWith(ids);
+        }
+    }
+
     /// <summary>Puts the article in the read later list, or takes it out, to match what the server did.</summary>
     public void SetReadLater(SavedArticle article, bool saved)
     {

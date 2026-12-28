@@ -2,6 +2,41 @@ using SkeinRss.Reader;
 
 namespace SkeinRss.Tests.Components;
 
+/// <summary>A clock the test moves by hand. Its timers run only when the test calls <see cref="Advance"/>.</summary>
+public sealed class ManualTime(DateTimeOffset start) : TimeProvider
+{
+    private readonly List<(TimerCallback Callback, object? State)> _timers = [];
+
+    public DateTimeOffset Now { get; private set; } = start;
+
+    public override DateTimeOffset GetUtcNow() => Now;
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = (callback, state);
+        _timers.Add(timer);
+        return new Handle(() => _timers.Remove(timer));
+    }
+
+    /// <summary>Moves the clock and fires every timer once.</summary>
+    public void Advance(TimeSpan by)
+    {
+        Now += by;
+        _timers.ToList().ForEach(t => t.Callback(t.State));
+    }
+
+    private sealed class Handle(Action remove) : ITimer
+    {
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+        public void Dispose() => remove();
+        public ValueTask DisposeAsync()
+        {
+            remove();
+            return ValueTask.CompletedTask;
+        }
+    }
+}
+
 /// <summary>What the pages talk to, with canned data and a record of what was asked.</summary>
 public sealed class FakeReader : IReaderService
 {
@@ -74,15 +109,40 @@ public sealed class FakeReader : IReaderService
         return Task.CompletedTask;
     }
 
+    public List<long> Seen { get; } = [];
+
+    public Task MarkSeenAsync(long itemId)
+    {
+        Seen.Add(itemId);
+        return Task.CompletedTask;
+    }
+
     public Task<bool> ToggleReadLaterAsync(StoryTile tile)
     {
         Toggled.Add(tile);
         return Task.FromResult(SaveResult);
     }
 
-    public Task MarkAllReadAsync(Selection selection, string query, CancellationToken ct)
+    /// <summary>What "Mark all as read" says it marked.</summary>
+    public IReadOnlyList<long> MarkAllResult { get; set; } = [1];
+    public List<IReadOnlyCollection<long>> Undone { get; } = [];
+    public List<StoryTile> NotInterested { get; } = [];
+
+    public Task<IReadOnlyList<long>> MarkAllReadAsync(Selection selection, string query, CancellationToken ct)
     {
         MarkAllCalls.Add((selection, query));
+        return Task.FromResult(MarkAllResult);
+    }
+
+    public Task UndoMarkAllReadAsync(IReadOnlyCollection<long> itemIds)
+    {
+        Undone.Add(itemIds);
+        return Task.CompletedTask;
+    }
+
+    public Task NotInterestedAsync(StoryTile tile)
+    {
+        NotInterested.Add(tile);
         return Task.CompletedTask;
     }
 

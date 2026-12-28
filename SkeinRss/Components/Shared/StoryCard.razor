@@ -57,15 +57,21 @@
         }
 
         <div class="tile-actions">
-            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="ToggleReadLaterAsync">
-                <LucideIcon Name="bookmark" Size="16" Class="icon" />@(Tile.IsReadLater ? "Saved" : "Save for later")
+            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="ToggleReadLaterAsync"
+                      AriaLabel="@(Tile.IsReadLater ? "Saved" : "Save")" title="@(Tile.IsReadLater ? "Saved" : "Save")">
+                <LucideIcon Name="bookmark" Size="16" Class="icon" /><span class="action-label">@(Tile.IsReadLater ? "Saved" : "Save")</span>
             </BbButton>
-            @if (!Tile.IsRead)
+            @if (ShowMarkRead && !Tile.IsRead)
             {
-                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="mark-read" OnClick="MarkReadAsync">
-                    <LucideIcon Name="check" Size="16" Class="icon" />Mark as read
+                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="mark-read" OnClick="MarkReadAsync"
+                          AriaLabel="Mark as read" title="Mark as read">
+                    <LucideIcon Name="check" Size="16" Class="icon" /><span class="action-label">Mark as read</span>
                 </BbButton>
             }
+            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="not-interested" OnClick="NotInterestedAsync"
+                      AriaLabel="Not interested" title="Not interested">
+                <LucideIcon Name="thumbs-down" Size="16" Class="icon" /><span class="action-label">Not interested</span>
+            </BbButton>
         </div>
     </div>
 </article>
@@ -86,8 +92,14 @@
 
     [Parameter] public EventCallback<StoryTile> OnToggleReadLater { get; set; }
 
+    /// <summary>Shows the "Mark as read" button on unread stories.</summary>
+    [Parameter] public bool ShowMarkRead { get; set; } = true;
+
     /// <summary>Raised by "Mark as read": the story counts as read without being opened.</summary>
     [Parameter] public EventCallback<StoryTile> OnMarkRead { get; set; }
+
+    /// <summary>Raised by "Not interested": the story counts as read, and the dislike is recorded.</summary>
+    [Parameter] public EventCallback<StoryTile> OnNotInterested { get; set; }
 
     /// <summary>The other sources by name, for the one-line version shown in tile view.</summary>
     private string AlsoIn =>
@@ -98,4 +110,5 @@
 
     private Task ToggleReadLaterAsync() => OnToggleReadLater.InvokeAsync(Tile);
     private Task MarkReadAsync() => OnMarkRead.InvokeAsync(Tile);
+    private Task NotInterestedAsync() => OnNotInterested.InvokeAsync(Tile);
 }

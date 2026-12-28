@@ -47,8 +47,17 @@ public interface IReaderService
 
     /// <summary>Marks a story read without opening it. It does not join the recently read list.</summary>
     Task MarkReadWithoutOpeningAsync(StoryTile tile);
+    /// <summary>Records that a story stayed on screen for 30 seconds. It does not change the reading state.</summary>
+    Task MarkSeenAsync(long itemId);
     Task<bool> ToggleReadLaterAsync(StoryTile tile);
-    Task MarkAllReadAsync(Selection selection, string query, CancellationToken ct);
+    /// <summary>Marks every story of the list read. Returns the items it marked, for <see cref="UndoMarkAllReadAsync"/>.</summary>
+    Task<IReadOnlyList<long>> MarkAllReadAsync(Selection selection, string query, CancellationToken ct);
+
+    /// <summary>Takes back a "mark all as read": the items it marked are unread again, unless opened since.</summary>
+    Task UndoMarkAllReadAsync(IReadOnlyCollection<long> itemIds);
+
+    /// <summary>The user is not interested in the story. It counts as read, and is recorded as a signal against it.</summary>
+    Task NotInterestedAsync(StoryTile tile);
 
     Task<IReadOnlyList<SearchHit>> SearchAsync(string query, CancellationToken ct);
     Task<IReadOnlyList<FollowedSource>> ListFollowingAsync(CancellationToken ct);
@@ -204,6 +213,9 @@ public sealed partial class ReaderService(
             () => State.MarkRead(AllIds(tile)));
     }
 
+    public async Task MarkSeenAsync(long itemId) =>
+        await store.MarkSeenAsync(await user.RequireIdAsync(), itemId, CancellationToken.None);
+
     public async Task<bool> ToggleReadLaterAsync(StoryTile tile)
     {
         await EnsureStateAsync();
@@ -214,13 +226,32 @@ public sealed partial class ReaderService(
         return saved;
     }
 
-    public async Task MarkAllReadAsync(Selection selection, string query, CancellationToken ct)
+    public async Task<IReadOnlyList<long>> MarkAllReadAsync(Selection selection, string query, CancellationToken ct)
     {
         var tiles = await GetTilesAsync(selection, query, ct);
         var ids = tiles.SelectMany(AllIds).ToList();
+        IReadOnlyList<long> marked = [];
         await ChangeStateAsync(
-            userId => store.MarkReadAsync(userId, ids, CancellationToken.None),
+            async userId => marked = await store.MarkReadAsync(userId, ids, CancellationToken.None),
             () => State.MarkRead(ids));
+        return marked;
+    }
+
+    public async Task UndoMarkAllReadAsync(IReadOnlyCollection<long> itemIds)
+    {
+        await EnsureStateAsync();
+        IReadOnlyList<long> unread = [];
+        await ChangeStateAsync(
+            async userId => unread = await store.UndoMarkReadAsync(userId, itemIds, CancellationToken.None),
+            () => State.MarkUnread(unread));
+    }
+
+    public async Task NotInterestedAsync(StoryTile tile)
+    {
+        await EnsureStateAsync();
+        await ChangeStateAsync(
+            userId => store.NotInterestedAsync(userId, tile.Id, [.. tile.Alternates.Select(a => a.Id)], CancellationToken.None),
+            () => State.MarkRead(AllIds(tile)));
     }
 
     /// <summary>

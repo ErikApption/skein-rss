@@ -9,7 +9,9 @@
 @inject IReaderService Reader
 @inject NavigationManager Nav
 @inject IJSRuntime Js
+@inject TimeProvider Time
 @inject Microsoft.Extensions.Options.IOptions<SkeinRss.Options.DiagnosticsOptions> Diagnostics
+@inject Microsoft.Extensions.Options.IOptions<SkeinRss.Options.ReaderOptions> ReaderOptions
 
 <PageTitle>@selection.Title - Skein RSS</PageTitle>
 
@@ -24,11 +26,14 @@
                 title="@(grid ? "List view" : "Tile view")" aria-pressed="@(grid ? "true" : "false")" OnClick="ToggleViewAsync">
             <LucideIcon Name="@(grid ? "list" : "layout-grid")" Size="16" Class="icon" />
         </BbButton>
-        <button type="button" role="switch" class="switch" aria-checked="@(unreadFirst ? "true" : "false")"
-                title="Show unread stories before read ones" @onclick="ToggleUnreadFirstAsync">
-            <span class="switch-track"><span class="switch-thumb"></span></span>
-            <span class="switch-label">Unread first</span>
-        </button>
+        @if (ShowMarkRead)
+        {
+            <button type="button" role="switch" class="switch" aria-checked="@(unreadFirst ? "true" : "false")"
+                    title="Show unread stories before read ones" @onclick="ToggleUnreadFirstAsync">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-label">Unread first</span>
+            </button>
+        }
         @if (Diagnostics.Value.Enabled)
         {
             @* A plain download link: the browser fetches the file with the sign-in cookie, outside the circuit. *@
@@ -37,15 +42,26 @@
                 <LucideIcon Name="download" Size="16" Class="icon" />
             </a>
         }
-        <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" AriaLabel="Mark all as read" title="Mark all as read"
-                OnClick="MarkAllReadAsync">
-            <LucideIcon Name="check-check" Size="16" Class="icon" />
-        </BbButton>
+        @if (ShowMarkAllRead)
+        {
+            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" AriaLabel="Mark all as read" title="Mark all as read"
+                    OnClick="MarkAllReadAsync">
+                <LucideIcon Name="check-check" Size="16" Class="icon" />
+            </BbButton>
+        }
         <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" AriaLabel="Refresh" title="Refresh"
                 OnClick="RefreshAsync">
             <LucideIcon Name="refresh-cw" Size="16" Class="icon" />
         </BbButton>
     </div>
+
+    @if (undo is not null)
+    {
+        <div class="undo-bar" role="status">
+            <span>Stories marked as read.</span>
+            <BbButton Variant="ButtonVariant.Outline" Size="ButtonSize.Small" Class="undo" OnClick="UndoMarkAllReadAsync">Undo</BbButton>
+        </div>
+    }
 
     @if (!string.IsNullOrEmpty(notice))
     {
@@ -92,7 +108,7 @@
                 {
                     <h2 class="date-header">@tile.DateHeader</h2>
                 }
-                <StoryCard @key="tile.Id" Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" OnMarkRead="MarkReadAsync" />
+                <StoryCard @key="tile.Id" Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" OnMarkRead="MarkReadAsync" OnNotInterested="NotInterestedAsync" ShowMarkRead="ShowMarkRead" />
             }
         </div>
 
@@ -126,6 +142,20 @@
     private int visible = PageSize;
     private bool grid;
     private bool unreadFirst;
+    private DotNetObjectReference<Stories>? self;
+    private ITimer? ageTimer;
+
+    /// <summary>The items the last "Mark all as read" marked, while its undo is offered.</summary>
+    private IReadOnlyList<long>? undo;
+    private ITimer? undoTimer;
+    private static readonly TimeSpan UndoWindow = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan AgeRefresh = TimeSpan.FromMinutes(1);
+
+    /// <summary>False when the Reader:TrackReadArticles option is off, which hides the mark-as-read controls and "Unread first".</summary>
+    private bool ShowMarkRead => ReaderOptions.Value.TrackReadArticles;
+
+    /// <summary>Today always offers "Mark all as read"; other lists only when read articles are tracked.</summary>
+    private bool ShowMarkAllRead => ShowMarkRead || selection.Kind == SelectionKind.Today;
 
     /// <summary>Tile positions were taken before a change, so the next render slides the tiles to their new place.</summary>
     private bool animateMove;
@@ -136,7 +166,7 @@
         ? "No stories match your search."
         : selection.Kind switch
         {
-            SelectionKind.ReadLater => "Nothing saved yet. Use \"Save for later\" on a story.",
+            SelectionKind.ReadLater => "Nothing saved yet. Use \"Save\" on a story.",
             SelectionKind.Recent => "Stories you open show up here.",
             _ => "Nothing here yet. Follow some sources to fill this page.",
         };
@@ -146,6 +176,20 @@
         Nav.LocationChanged += OnLocationChanged;
         Reader.StoriesChanged += OnStoriesChanged;
         Reader.StateChanged += OnStateChanged;
+        ageTimer = Time.CreateTimer(_ => _ = InvokeAsync(RefreshAges), null, AgeRefresh, AgeRefresh);
+    }
+
+    /// <summary>Brings the ages shown on the stories ("30m") up to date, without reloading them.</summary>
+    private void RefreshAges()
+    {
+        if (tiles is null)
+        {
+            return;
+        }
+
+        var now = Time.GetUtcNow();
+        tiles = [.. tiles.Select(t => AgeFormatter.Refresh(t, now))];
+        StateHasChanged();
     }
 
     /// <summary>
@@ -178,8 +222,25 @@
             StateHasChanged();
         });
 
+    /// <summary>Called by the browser when a story has been on screen for 30 seconds.</summary>
+    [JSInvokable]
+    public async Task OnSeen(long itemId)
+    {
+        try
+        {
+            await Reader.MarkSeenAsync(itemId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Seen is a log. A failure to write it is not worth an error on the page.
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        self ??= DotNetObjectReference.Create(this);
+        await TryJsAsync("skein.trackSeen", self);
+
         if (animateMove)
         {
             animateMove = false;
@@ -223,11 +284,11 @@
     private async Task RememberTilePositionsAsync() =>
         animateMove = await TryJsAsync("skein.snapshotTiles");
 
-    private async Task<bool> TryJsAsync(string identifier)
+    private async Task<bool> TryJsAsync(string identifier, params object?[] args)
     {
         try
         {
-            await Js.InvokeVoidAsync(identifier);
+            await Js.InvokeVoidAsync(identifier, args);
             return true;
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)
@@ -257,7 +318,7 @@
     /// </summary>
     private List<StoryTile> Arranged()
     {
-        if (!unreadFirst || tiles is null)
+        if (!ShowMarkRead || !unreadFirst || tiles is null)
         {
             return tiles ?? [];
         }
@@ -282,6 +343,8 @@
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
         _ = InvokeAsync(async () =>
         {
+            // The undo belongs to the list it was offered on.
+            OfferUndo([]);
             await ReloadForRouteAsync();
             StateHasChanged();
         });
@@ -393,8 +456,44 @@
 
     private async Task MarkAllReadAsync()
     {
-        await Reader.MarkAllReadAsync(selection, query, CancellationToken.None);
+        var marked = await Reader.MarkAllReadAsync(selection, query, CancellationToken.None);
+        OfferUndo(marked);
         await LoadAsync();
+    }
+
+    /// <summary>Shows the undo for 30 seconds. Nothing to give back means no undo.</summary>
+    private void OfferUndo(IReadOnlyList<long> marked)
+    {
+        undoTimer?.Dispose();
+        undoTimer = null;
+        undo = marked.Count > 0 ? marked : null;
+        if (undo is not null)
+        {
+            undoTimer = Time.CreateTimer(_ => _ = InvokeAsync(() =>
+            {
+                undo = null;
+                StateHasChanged();
+            }), null, UndoWindow, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private async Task UndoMarkAllReadAsync()
+    {
+        if (undo is not { } items)
+        {
+            return;
+        }
+
+        OfferUndo([]);
+        await Reader.UndoMarkAllReadAsync(items);
+        await LoadAsync();
+    }
+
+    private async Task NotInterestedAsync(StoryTile tile)
+    {
+        await Reader.NotInterestedAsync(tile);
+        await MoveIfReorderedAsync(tile);
+        Update(tile.Id, t => t with { IsRead = true });
     }
 
     private async Task OpenAsync(StoryTile tile)
@@ -426,7 +525,7 @@
     /// <summary>Reading an unread story moves it behind the unread ones when unread first is on.</summary>
     private async Task MoveIfReorderedAsync(StoryTile tile)
     {
-        if (unreadFirst && !tile.IsRead)
+        if (ShowMarkRead && unreadFirst && !tile.IsRead)
         {
             await RememberTilePositionsAsync();
         }
@@ -454,5 +553,9 @@
         Reader.StateChanged -= OnStateChanged;
         cts?.Cancel();
         cts?.Dispose();
+        _ = TryJsAsync("skein.stopTrackingSeen");
+        self?.Dispose();
+        ageTimer?.Dispose();
+        undoTimer?.Dispose();
     }
 }

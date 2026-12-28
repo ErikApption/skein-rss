@@ -171,7 +171,7 @@ public class StoryCardTests : ComponentTests
     [Test]
     public void The_save_button_shows_whether_the_story_is_saved()
     {
-        Render(Make.Tile(isSaved: false)).Find(".tile-actions button").TextContent.Trim().Should().Be("Save for later");
+        Render(Make.Tile(isSaved: false)).Find(".tile-actions button").TextContent.Trim().Should().Be("Save");
         Render(Make.Tile(isSaved: true)).Find(".tile-actions button").TextContent.Trim().Should().Be("Saved");
     }
 
@@ -230,7 +230,7 @@ public class StoryCardTests : ComponentTests
         var opened = new List<StoryTile>();
         var cut = Render(tile, onOpen: opened.Add, onMarkRead: marked.Add);
         var buttons = cut.FindAll(".tile-actions button").Select(b => b.TextContent.Trim()).ToList();
-        buttons.Should().Equal("Save for later", "Mark as read");
+        buttons.Should().Equal("Save", "Mark as read", "Not interested");
 
         cut.Find(".tile-actions button.mark-read").Click();
 

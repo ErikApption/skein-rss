@@ -78,6 +78,46 @@ public class ReaderStateStoreTests
         (await _store.LoadAsync("u2", default)).Read.Should().BeEmpty();
     }
     [Test]
+    public async Task Seen_is_stored_once_per_item_and_does_not_make_it_read()
+    {
+        await _store.MarkSeenAsync("u1", 1, default);
+        await _store.MarkSeenAsync("u1", 1, default);
+        await _store.MarkSeenAsync("u1", 9999, default);
+        (await Rows()).Select(r => (r.Kind, r.FeedItemId)).Should().Equal((InteractionKind.Seen, 1L));
+        (await _store.LoadAsync("u1", default)).Read.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task Not_interested_stores_the_lead_and_marks_the_other_sources_read()
+    {
+        await _store.NotInterestedAsync("u1", 1, [2], default);
+        await _store.NotInterestedAsync("u1", 1, [2], default);
+
+        (await Rows()).Select(r => (r.Kind, r.FeedItemId))
+            .Should().Equal((InteractionKind.NotInterested, 1L), (InteractionKind.MarkedRead, 2L));
+        (await _store.LoadAsync("u1", default)).Read.Should().BeEquivalentTo(new long[] { 1, 2 });
+    }
+
+    [Test]
+    public async Task Marking_read_returns_only_the_items_it_marked()
+    {
+        await _store.OpenAsync("u1", 1, [], default);
+
+        (await _store.MarkReadAsync("u1", [1, 2, 3, 9999], default)).Should().Equal(2, 3);
+    }
+
+    [Test]
+    public async Task Undoing_mark_read_makes_the_items_unread_unless_they_were_opened_since()
+    {
+        var marked = await _store.MarkReadAsync("u1", [1, 2], default);
+        await _store.OpenAsync("u1", 2, [], default);
+
+        (await _store.UndoMarkReadAsync("u1", marked, default)).Should().Equal(1);
+        (await _store.LoadAsync("u1", default)).Read.Should().BeEquivalentTo(new long[] { 2 });
+        (await Rows()).Select(r => r.Kind).Should().Equal(InteractionKind.Opened);
+    }
+
+    [Test]
     public async Task Nothing_is_stored_for_an_empty_list()
     {
         await _store.MarkReadAsync("u1", [], default);

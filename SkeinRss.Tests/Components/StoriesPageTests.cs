@@ -442,6 +442,128 @@ public class StoriesPageTests : ComponentTests
         cut.FindAll(".tile")[1].QuerySelector("button.mark-read").Should().BeNull();
     }
 
+    [Test]
+    public void The_page_starts_watching_the_stories_and_reports_the_ones_seen_for_30_seconds()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.WaitForAssertion(() => Ctx.JSInterop.Invocations["skein.trackSeen"].Should().NotBeEmpty());
+        _ = cut.InvokeAsync(() => cut.Instance.OnSeen(1));
+        cut.WaitForAssertion(() => Reader.Seen.Should().Equal(1));
+    }
+
+    [Test]
+    public void The_ages_of_the_stories_move_on_every_minute()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.Find(".tile-source span").TextContent.Should().Contain("/ 1h");
+
+        _ = cut.InvokeAsync(() => Time.Advance(TimeSpan.FromHours(1)));
+
+        cut.WaitForAssertion(() => cut.Find(".tile-source span").TextContent.Should().Contain("/ 2h"));
+        Reader.TileRequests.Should().ContainSingle("the ages change in place, without loading the stories again");
+    }
+
+    [Test]
+    public void Mark_all_read_offers_an_undo_for_30_seconds()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        Reader.MarkAllResult = [1, 5];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.Find("button[aria-label='Mark all as read']").Click();
+        cut.WaitForElement(".undo-bar");
+
+        _ = cut.InvokeAsync(() => Time.Advance(TimeSpan.FromSeconds(30)));
+        cut.WaitForAssertion(() => cut.FindAll(".undo-bar").Should().BeEmpty());
+        Reader.Undone.Should().BeEmpty();
+    }
+
+    [Test]
+    public void Undo_gives_back_what_mark_all_read_marked_and_reloads()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        Reader.MarkAllResult = [1, 5];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+        cut.Find("button[aria-label='Mark all as read']").Click();
+
+        cut.WaitForElement(".undo-bar button.undo").Click();
+
+        cut.WaitForAssertion(() => Reader.Undone.Should().ContainSingle().Which.Should().Equal(1, 5));
+        cut.FindAll(".undo-bar").Should().BeEmpty();
+        Reader.TileRequests.Should().HaveCount(3, "the list loads, reloads after marking, and reloads after the undo");
+    }
+
+    [Test]
+    public void No_undo_is_offered_when_nothing_was_marked()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One", isRead: true)];
+        Reader.MarkAllResult = [];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.Find("button[aria-label='Mark all as read']").Click();
+
+        cut.WaitForAssertion(() => Reader.MarkAllCalls.Should().ContainSingle());
+        cut.FindAll(".undo-bar").Should().BeEmpty();
+    }
+
+    [Test]
+    public void Not_interested_dims_the_story()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.Find(".tile button.not-interested").Click();
+
+        cut.WaitForAssertion(() => cut.Find(".tile").ClassList.Should().Contain("read"));
+        Reader.NotInterested.Should().ContainSingle().Which.Id.Should().Be(1);
+    }
+
+    // ---- Hidden mark as read ----
+
+    [Test]
+    public void Mark_as_read_controls_and_unread_first_are_hidden_by_default()
+    {
+        Ctx.Services.Configure<SkeinRss.Options.ReaderOptions>(o => o.TrackReadArticles = new SkeinRss.Options.ReaderOptions().TrackReadArticles);
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        var cut = Render("/all");
+        cut.WaitForElement(".tile");
+
+        cut.FindAll("button.mark-read").Should().BeEmpty();
+        cut.FindAll("button[aria-label='Mark all as read']").Should().BeEmpty();
+        cut.FindAll("button.switch").Should().BeEmpty();
+    }
+
+    [Test]
+    public void Mark_all_as_read_stays_in_Today_when_read_articles_are_not_tracked()
+    {
+        Ctx.Services.Configure<SkeinRss.Options.ReaderOptions>(o => o.TrackReadArticles = false);
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.FindAll("button[aria-label='Mark all as read']").Should().ContainSingle();
+        cut.FindAll("button.mark-read").Should().BeEmpty();
+    }
+    [Test]
+    public void Mark_as_read_controls_and_unread_first_show_when_the_option_is_off()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.FindAll("button.mark-read").Should().NotBeEmpty();
+        cut.FindAll("button[aria-label='Mark all as read']").Should().ContainSingle();
+        cut.FindAll("button.switch").Should().ContainSingle();
+    }
     // ---- Unread first ----
 
     private int JsCalls(string identifier) => Ctx.JSInterop.Invocations.Count(i => i.Identifier == identifier);
