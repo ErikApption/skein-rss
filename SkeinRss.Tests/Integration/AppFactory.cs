@@ -57,7 +57,9 @@ public class FakeSearchProvider : IFeedSearchProvider
 }
 
 /// <summary>The whole web app on an in-memory server, with a temporary database and fake feeds.</summary>
-public class AppFactory(bool allowRegistration = true, bool diagnostics = false) : WebApplicationFactory<Program>
+public class AppFactory(
+    bool allowRegistration = true, bool diagnostics = false, string? devSignInEmail = null, string environment = "Development")
+    : WebApplicationFactory<Program>
 {
     public const string Password = "Passw0rd!x";
 
@@ -68,7 +70,8 @@ public class AppFactory(bool allowRegistration = true, bool diagnostics = false)
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
+        builder.UseEnvironment(environment);
+        builder.UseSetting("Auth:DevSignInEmail", devSignInEmail ?? "");
         builder.UseSetting("ConnectionStrings:Default", $"Data Source={_dbPath};Pooling=False");
         builder.UseSetting("Auth:AllowRegistration", allowRegistration ? "true" : "false");
         // Tests drive refreshes themselves.

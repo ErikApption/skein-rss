@@ -31,8 +31,11 @@
             var scroller = document.querySelector('.content');
             if (scroller) { scroller.scrollTop = snap.top; }
             if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+            // Only tiles on screen before or after the change slide; the rest just jump. All positions are read
+            // first and the animations start after, so the browser lays out the page once, not once per tile.
             var vh = window.innerHeight;
-            function offscreen(top, height) { return top > 2 * vh || top + height < -vh; }
+            function onscreen(top, height) { return top < vh && top + height > 0; }
+            var moves = [];
             document.querySelectorAll('.stories .tile[data-story]').forEach(function (el) {
                 var old = snap.tiles[el.dataset.story];
                 if (!old) { return; }
@@ -40,10 +43,13 @@
                 var dx = old.x - r.left;
                 var dy = old.y - r.top;
                 if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { return; }
-                if (offscreen(r.top, r.height) && offscreen(old.y, r.height)) { return; }
-                el.animate(
-                    [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }],
-                    { duration: 350, easing: 'cubic-bezier(.2,.8,.2,1)' });
+                if (!onscreen(r.top, r.height) && !onscreen(old.y, r.height)) { return; }
+                moves.push({ el: el, dx: dx, dy: dy });
+            });
+            moves.forEach(function (m) {
+                m.el.animate(
+                    [{ transform: 'translate(' + m.dx + 'px,' + m.dy + 'px)' }, { transform: 'none' }],
+                    { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
             });
         }
     };

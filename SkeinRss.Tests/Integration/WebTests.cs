@@ -73,6 +73,45 @@ public partial class WebTests
         })).Unwrap();
 
     [Test]
+    public async Task Dev_sign_in_opens_the_reader_as_the_configured_account_without_a_login()
+    {
+        using var factory = new AppFactory(devSignInEmail: "dev@example.test");
+        await factory.CreateUserAsync("dev@example.test");
+        var browser = Browser(factory);
+
+        var response = await browser.GetAsync("/");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).Should().NotContain("Input.Password", "the reader opens instead of the sign-in form");
+        response.Headers.TryGetValues("Set-Cookie", out var cookies).Should().BeTrue("the sign-in is kept for the circuit and later requests");
+        cookies!.Should().Contain(c => c.StartsWith(".AspNetCore.Identity.Application"));
+    }
+
+    [Test]
+    public async Task Dev_sign_in_does_nothing_for_an_unknown_email()
+    {
+        using var factory = new AppFactory(devSignInEmail: "nobody@example.test");
+        await factory.CreateUserAsync("dev@example.test");
+
+        var response = await Browser(factory).GetAsync("/");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        Target(response).Should().StartWith("/account/login");
+    }
+
+    [Test]
+    public async Task Dev_sign_in_is_ignored_outside_development()
+    {
+        using var factory = new AppFactory(devSignInEmail: "dev@example.test", environment: "Production");
+        await factory.CreateUserAsync("dev@example.test");
+
+        var response = await Browser(factory).GetAsync("/");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        Target(response).Should().StartWith("/account/login");
+    }
+
+    [Test]
     public async Task Health_endpoint_is_anonymous()
     {
         var response = await Browser(_factory).GetAsync("/health");

@@ -134,6 +134,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseRouting();
 app.UseAuthentication();
+app.UseDevSignIn(auth);
 app.UseAuthorization();
 app.UseAntiforgery();
 

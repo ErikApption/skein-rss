@@ -8,4 +8,10 @@ public class AuthOptions
     public bool AllowRegistration { get; set; } = true;
 
     public int MinPasswordLength { get; set; } = 8;
+
+    /// <summary>
+    /// Development only: every request is signed in as the existing account with this email, so no login is needed.
+    /// Ignored (with a warning) in any other environment. Empty by default.
+    /// </summary>
+    public string? DevSignInEmail { get; set; }
 }

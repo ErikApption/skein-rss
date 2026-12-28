@@ -105,6 +105,7 @@ Set these in `appsettings.json` or as environment variables (`Feeds__CacheTtl`, 
 | `DataProtection:KeysPath` | unset | Persists the keys that protect the sign-in cookie, so people stay signed in across restarts. Docker uses `/data/keys`. |
 | `Auth:AllowRegistration` | `true` | Shows the create-account page. Turn it off once your accounts exist. |
 | `Auth:MinPasswordLength` | 8 | |
+| `Auth:DevSignInEmail` | empty | Development only: every page is signed in as the existing account with this email, so you can use your database without logging in. Ignored in other environments. |
 | `Feeds:CacheTtl` | `00:15:00` | How long fetched feeds count as fresh. |
 | `Feeds:RetentionDays` | 30 | Item retention. |
 | `Feeds:SummaryHtml` | `Strip` | `Strip` stores plain text. `Keep` stores HTML sanitized with an allow-list. |
