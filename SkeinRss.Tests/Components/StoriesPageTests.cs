@@ -13,6 +13,9 @@ public class StoriesPageTests : ComponentTests
         return Ctx.Render<Stories>();
     }
 
+    /// <summary>What the browser does when the end of the list comes near the screen.</summary>
+    private static void LoadMore(IRenderedComponent<Stories> cut) => cut.InvokeAsync(cut.Instance.OnNearEnd).Wait();
+
     private static string[] Titles(IRenderedComponent<Stories> cut) =>
         cut.FindAll(".tile-title").Select(t => t.TextContent.Trim()).ToArray();
 
@@ -141,7 +144,7 @@ public class StoriesPageTests : ComponentTests
 
         var today = Render("/");
         today.FindAll(".window-note").Should().BeEmpty("there are more stories below");
-        today.Find(".more button").Click();
+        LoadMore(today);
         today.FindAll(".window-note").Should().ContainSingle();
 
         Nav.NavigateTo("/all");
@@ -218,21 +221,35 @@ public class StoriesPageTests : ComponentTests
     // ---- Paging ----
 
     [Test]
-    public void Long_lists_show_fifty_at_a_time()
+    public void Long_lists_show_fifty_at_a_time_and_load_more_near_the_end()
     {
         Reader.TileSource = (_, _) => [.. Enumerable.Range(1, 120).Select(i => Make.Tile(i, $"Story {i}"))];
         var cut = Render();
 
         cut.FindAll(".tile").Should().HaveCount(50);
 
-        cut.Find(".more button").Click();
+        LoadMore(cut);
         cut.FindAll(".tile").Should().HaveCount(100);
 
-        cut.Find(".more button").Click();
+        LoadMore(cut);
         cut.FindAll(".tile").Should().HaveCount(120);
-        cut.FindAll(".more").Should().BeEmpty("everything is showing");
+        cut.FindAll(".load-more").Should().BeEmpty("everything is showing");
     }
 
+    [Test]
+    public void The_page_watches_the_end_of_the_list_while_stories_are_left()
+    {
+        Reader.TileSource = (_, _) => [.. Enumerable.Range(1, 60).Select(i => Make.Tile(i, $"Story {i}"))];
+        var cut = Render();
+        cut.WaitForElement(".load-more");
+
+        cut.WaitForAssertion(() => Ctx.JSInterop.Invocations["skein.watchEnd"].Should().NotBeEmpty());
+        LoadMore(cut);
+        LoadMore(cut);
+
+        cut.FindAll(".tile").Should().HaveCount(60, "asking again after the end changes nothing");
+        cut.FindAll(".load-more").Should().BeEmpty();
+    }
     // ---- Read state ----
 
     [Test]
@@ -352,7 +369,7 @@ public class StoriesPageTests : ComponentTests
         Reader.TileSource = (_, _) => [.. Enumerable.Range(1, 80).Select(i => Make.Tile(i, $"Story {i}"))];
         var cut = Render("/");
         Type(cut, "input[type=search]", "rust");
-        cut.Find(".more button").Click();
+        LoadMore(cut);
 
         Nav.NavigateTo("/all");
 
@@ -410,7 +427,8 @@ public class StoriesPageTests : ComponentTests
         Reader.TileSource = (_, q) => [.. Enumerable.Range(1, 60).Select(i => Make.Tile(i, $"Story {i}"))];
         var cut = Render();
         Type(cut, "input[type=search]", "Story");
-        cut.WaitForElement(".more button").Click();
+        cut.WaitForElement(".load-more");
+        LoadMore(cut);
         Reader.RaiseStoriesChanged();
         cut.WaitForAssertion(() => Reader.TileRequests.Last().Query.Should().Be("Story"));
         cut.WaitForAssertion(() => Titles(cut).Should().HaveCount(60));
@@ -515,16 +533,55 @@ public class StoriesPageTests : ComponentTests
     }
 
     [Test]
-    public void Not_interested_dims_the_story()
+    public void Not_interested_moves_the_story_into_the_collapsed_section_of_its_day()
     {
-        Reader.TileSource = (_, _) => [Make.Tile(1, "One")];
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One"), Make.Tile(2, "Two")];
         var cut = Render();
         cut.WaitForElement(".tile");
 
-        cut.Find(".tile button.not-interested").Click();
+        cut.FindAll(".tile")[0].QuerySelector("button.not-interested")!.Click();
 
-        cut.WaitForAssertion(() => cut.Find(".tile").ClassList.Should().Contain("read"));
+        cut.WaitForAssertion(() => cut.FindAll(".not-interested-group .tile").Should().ContainSingle());
         Reader.NotInterested.Should().ContainSingle().Which.Id.Should().Be(1);
+        var group = cut.Find("details.not-interested-group");
+        group.HasAttribute("open").Should().BeFalse("the section starts collapsed");
+        group.QuerySelector("summary")!.TextContent.Should().Be("Not interested (1)");
+        Titles(cut).Should().Equal("Two", "One");
+    }
+
+    [Test]
+    public void Each_day_keeps_its_own_not_interested_section_at_its_bottom()
+    {
+        Reader.TileSource = (_, _) =>
+        [
+            Make.Tile(1, "Dec 23 skipped", header: true, notInterested: true),
+            Make.Tile(2, "Dec 23 kept"),
+            Make.Tile(3, "Dec 22 kept", header: true, dateHeader: "Dec 22, 2026"),
+            Make.Tile(4, "Dec 22 skipped", dateHeader: "Dec 22, 2026", notInterested: true),
+            Make.Tile(5, "Dec 22 also kept", dateHeader: "Dec 22, 2026"),
+        ];
+        var cut = Render();
+        cut.WaitForElement(".tile");
+
+        cut.FindAll(".date-header").Select(h => h.TextContent).Should().Equal("Dec 23, 2026", "Dec 22, 2026");
+        Titles(cut).Should().Equal("Dec 23 kept", "Dec 23 skipped", "Dec 22 kept", "Dec 22 also kept", "Dec 22 skipped");
+        cut.FindAll("details.not-interested-group").Should().HaveCount(2);
+    }
+
+    [Test]
+    public void Thumbs_up_takes_back_not_interested_and_returns_the_story_to_the_feed()
+    {
+        Reader.TileSource = (_, _) => [Make.Tile(1, "One", notInterested: true), Make.Tile(2, "Two")];
+        var cut = Render();
+        cut.WaitForElement(".not-interested-group .tile");
+        cut.FindAll(".not-interested-group .tile button.not-interested").Should().BeEmpty();
+
+        cut.Find(".not-interested-group .tile button.interested").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll(".not-interested-group").Should().BeEmpty());
+        Reader.Interested.Should().ContainSingle().Which.Id.Should().Be(1);
+        Titles(cut).Should().Equal("One", "Two");
+        cut.FindAll(".tile")[0].ClassList.Should().NotContain("read");
     }
 
     // ---- Hidden mark as read ----
@@ -656,36 +713,40 @@ public class StoriesPageTests : ComponentTests
     }
 
     [Test]
-    public void Unread_first_places_day_headers_again_for_the_new_order()
+    public void Unread_first_sorts_within_each_day_and_keeps_one_header_per_day()
     {
         Reader.TileSource = (_, _) =>
         [
             Make.Tile(1, "Dec 23 read", isRead: true, header: true, dateHeader: "Dec 23, 2026"),
-            Make.Tile(2, "Dec 22 unread", header: true, dateHeader: "Dec 22, 2026"),
+            Make.Tile(2, "Dec 23 unread", dateHeader: "Dec 23, 2026"),
+            Make.Tile(3, "Yesterday read", isRead: true, header: true, dateHeader: "Yesterday"),
+            Make.Tile(4, "Yesterday skipped", header: false, dateHeader: "Yesterday", notInterested: true),
+            Make.Tile(5, "Yesterday unread", dateHeader: "Yesterday"),
         ];
         var cut = Render();
         cut.WaitForElement(".tile");
         cut.Find("button[role=switch]").Click();
-        cut.FindAll(".date-header").Select(h => h.TextContent.Trim()).Should().Equal("Dec 22, 2026", "Dec 23, 2026");
-        Titles(cut).Should().Equal("Dec 22 unread", "Dec 23 read");
+        cut.FindAll(".date-header").Select(h => h.TextContent.Trim()).Should().Equal("Dec 23, 2026", "Yesterday");
+        Titles(cut).Should().Equal("Dec 23 unread", "Dec 23 read", "Yesterday unread", "Yesterday read", "Yesterday skipped");
+        cut.FindAll("details.not-interested-group").Should().ContainSingle();
     }
     [Test]
     public void A_story_whose_day_header_moved_can_still_be_marked_read()
     {
-        // With unread first, C moves under the Dec 22 header and gets its own header, so the card holds a changed copy of the tile.
+        // With unread first, C moves to the top of its day and takes the day header, so the card holds a changed copy of the tile.
         Reader.TileSource = (_, _) =>
         [
             Make.Tile(1, "A", isRead: true, header: true, dateHeader: "Dec 23, 2026"),
-            Make.Tile(2, "B", header: true, dateHeader: "Dec 22, 2026"),
             Make.Tile(3, "C", dateHeader: "Dec 23, 2026"),
+            Make.Tile(2, "B", header: true, dateHeader: "Dec 22, 2026"),
         ];
         var cut = Render();
         cut.WaitForElement(".tile");
         cut.Find("button[role=switch]").Click();
-        Titles(cut).Should().Equal("B", "C", "A");
-        cut.FindAll(".tile")[1].QuerySelector("button.mark-read")!.Click();
-        cut.WaitForAssertion(() => Titles(cut).Should().Equal("B", "A", "C"));
-        cut.FindAll(".tile")[2].ClassList.Should().Contain("read");
-        cut.FindAll(".tile")[2].QuerySelector("button.mark-read").Should().BeNull();
+        Titles(cut).Should().Equal("C", "A", "B");
+        cut.FindAll(".tile")[0].QuerySelector("button.mark-read")!.Click();
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("A", "C", "B"));
+        cut.FindAll(".tile")[1].ClassList.Should().Contain("read");
+        cut.FindAll(".tile")[1].QuerySelector("button.mark-read").Should().BeNull();
     }
 }

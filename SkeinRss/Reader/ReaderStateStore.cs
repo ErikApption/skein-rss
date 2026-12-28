@@ -3,11 +3,15 @@ using SkeinRss.Data;
 
 namespace SkeinRss.Reader;
 
-/// <summary>What the server knows about a user's reading: the stories read and the two saved lists, newest first.</summary>
+/// <summary>
+/// What the server knows about a user's reading: the stories read, the two saved lists (newest first), and the
+/// stories the user is not interested in.
+/// </summary>
 public sealed record ReaderSnapshot(
     IReadOnlySet<long> Read,
     IReadOnlyList<SavedArticle> ReadLater,
-    IReadOnlyList<SavedArticle> Recent)
+    IReadOnlyList<SavedArticle> Recent,
+    IReadOnlySet<long>? NotInterested = null)
 {
     public static ReaderSnapshot Empty { get; } = new(new HashSet<long>(), [], []);
 }
@@ -44,6 +48,12 @@ public interface IReaderStateStore
     /// </summary>
     Task NotInterestedAsync(string userId, long leadItemId, IReadOnlyCollection<long> otherItemIds, CancellationToken ct);
 
+    /// <summary>
+    /// Takes back "not interested" for the items. Returns the items that are unread now: an item that was also
+    /// opened or marked read stays read.
+    /// </summary>
+    Task<IReadOnlyList<long>> UndoNotInterestedAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct);
+
     /// <summary>Records that an item stayed on screen long enough to count as seen. Items seen already are left alone.</summary>
     Task MarkSeenAsync(string userId, long itemId, CancellationToken ct);
 
@@ -73,12 +83,13 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
             .ToListAsync(ct);
 
         var read = rows.Where(r => ReadKinds.Contains(r.Kind)).Select(r => r.FeedItemId).ToHashSet();
+        var notInterested = rows.Where(r => r.Kind == InteractionKind.NotInterested).Select(r => r.FeedItemId).ToHashSet();
         var readLaterIds = NewestFirst(rows.Where(r => r.Kind == InteractionKind.SavedForLater).Select(r => r.FeedItemId));
         var recentIds = NewestFirst(rows.Where(r => r.Kind == InteractionKind.Opened).Select(r => r.FeedItemId)).Take(ReaderState.MaxRecent).ToList();
 
         var articles = await LoadArticlesAsync(db, userId, [.. readLaterIds, .. recentIds], ct);
 
-        return new ReaderSnapshot(read, Pick(articles, readLaterIds), Pick(articles, recentIds));
+        return new ReaderSnapshot(read, Pick(articles, readLaterIds), Pick(articles, recentIds), notInterested);
     }
 
     /// <summary>Each item once, in the order it first appears.</summary>
@@ -131,7 +142,14 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
     public Task<IReadOnlyList<long>> MarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct) =>
         AddAsync(userId, InteractionKind.MarkedRead, itemIds, ReadKinds, ct);
 
-    public async Task<IReadOnlyList<long>> UndoMarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct)
+    public Task<IReadOnlyList<long>> UndoMarkReadAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct) =>
+        RemoveAsync(userId, InteractionKind.MarkedRead, itemIds, ct);
+
+    public Task<IReadOnlyList<long>> UndoNotInterestedAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct) =>
+        RemoveAsync(userId, InteractionKind.NotInterested, itemIds, ct);
+
+    /// <summary>Deletes the rows of the kind for the items. Returns the items that have no read row left.</summary>
+    private async Task<IReadOnlyList<long>> RemoveAsync(string userId, InteractionKind kind, IReadOnlyCollection<long> itemIds, CancellationToken ct)
     {
         var unread = new List<long>();
         // A loop, because the chunks are changed one after another: SQLite takes one writer at a time.
@@ -140,7 +158,7 @@ public sealed class ReaderStateStore(IServiceScopeFactory scopes, TimeProvider t
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await db.ArticleInteractions
-                .Where(i => i.UserId == userId && chunk.Contains(i.FeedItemId) && i.Kind == InteractionKind.MarkedRead)
+                .Where(i => i.UserId == userId && chunk.Contains(i.FeedItemId) && i.Kind == kind)
                 .ExecuteDeleteAsync(ct);
             var stillRead = await db.ArticleInteractions
                 .Where(i => i.UserId == userId && chunk.Contains(i.FeedItemId) && ReadKinds.Contains(i.Kind))

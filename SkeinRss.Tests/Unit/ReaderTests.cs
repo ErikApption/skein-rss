@@ -261,7 +261,7 @@ public class ReaderServiceTests
         public List<(InteractionKind Kind, long ItemId)> Calls { get; } = [];
 
         public Task<ReaderSnapshot> LoadAsync(string userId, CancellationToken ct) =>
-            Task.FromResult(new ReaderSnapshot(_read.ToHashSet(), [.. _readLater], [.. _recent]));
+            Task.FromResult(new ReaderSnapshot(_read.ToHashSet(), [.. _readLater], [.. _recent], _notInterested.ToHashSet()));
 
         public Task OpenAsync(string userId, long leadItemId, IReadOnlyCollection<long> otherItemIds, CancellationToken ct)
         {
@@ -297,9 +297,20 @@ public class ReaderServiceTests
             return Task.FromResult<IReadOnlyList<long>>(unread);
         }
 
+        private readonly HashSet<long> _notInterested = [];
+
+        public Task<IReadOnlyList<long>> UndoNotInterestedAsync(string userId, IReadOnlyCollection<long> itemIds, CancellationToken ct)
+        {
+            var unread = itemIds.Where(_notInterested.Contains).Where(id => !_markedRead.Contains(id)).ToList();
+            _notInterested.ExceptWith(itemIds);
+            _read.ExceptWith(unread);
+            return Task.FromResult<IReadOnlyList<long>>(unread);
+        }
+
         public Task NotInterestedAsync(string userId, long leadItemId, IReadOnlyCollection<long> otherItemIds, CancellationToken ct)
         {
             Calls.Add((InteractionKind.NotInterested, leadItemId));
+            _notInterested.Add(leadItemId);
             _read.Add(leadItemId);
             _markedRead.Remove(leadItemId);
             return MarkReadAsync(userId, otherItemIds, ct);
@@ -386,7 +397,7 @@ public class ReaderServiceTests
     }
 
     [Test]
-    public async Task Today_is_newest_first_with_one_date_header_per_day()
+    public async Task Today_is_newest_first_with_one_date_header_per_day_and_yesterday_named()
     {
         var h = Create();
 
@@ -394,7 +405,7 @@ public class ReaderServiceTests
 
         tiles.Select(t => t.Title).Should().Equal("Rust ships", "Election night");
         tiles.Select(t => t.ShowDateHeader).Should().Equal(true, true);
-        tiles.Select(t => t.DateHeader).Should().Equal("Dec 23, 2026", "Dec 22, 2026");
+        tiles.Select(t => t.DateHeader).Should().Equal("Dec 23, 2026", "Yesterday");
         tiles[0].Age.Should().Be("1h");
         h.Updates.LastDays.Should().Be(7, "every list is cut from the same week-long load");
     }
@@ -683,6 +694,23 @@ public class ReaderServiceTests
 
         h.Store.Calls.Should().Equal((InteractionKind.NotInterested, 100L), (InteractionKind.MarkedRead, 101L));
         (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships").IsRead.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task A_story_marked_not_interested_is_flagged_and_taking_it_back_clears_the_flag()
+    {
+        var h = Create();
+        var tile = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
+        await h.Reader.NotInterestedAsync(tile);
+        var marked = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
+        marked.IsNotInterested.Should().BeTrue();
+
+        var stillRead = await h.Reader.UndoNotInterestedAsync(marked);
+
+        var back = (await h.Reader.GetTilesAsync(Selection.Today, "", default)).Single(t => t.Title == "Rust ships");
+        back.IsNotInterested.Should().BeFalse();
+        back.IsRead.Should().Be(stillRead);
+        stillRead.Should().BeTrue("its other source was marked read along with it");
     }
 
     [Test]

@@ -102,6 +102,28 @@
             }
         });
     };
+    // Loads more stories as the end of the list comes near: the page shows a .load-more line while stories are
+    // left, and calls watchEnd after every render. Watching again after each render also covers a list that is
+    // still too short to fill the screen, because a new observer reports at once whether the line is in view.
+    var endWatch = { observer: null, el: null };
+    window.skein.watchEnd = function (ref) {
+        var el = ref ? document.querySelector(".load-more") : null;
+        if (el === endWatch.el) { return; }
+        if (endWatch.observer) { endWatch.observer.disconnect(); endWatch.observer = null; }
+        endWatch.el = el;
+        if (!el) { return; }
+        var scroller = document.querySelector(".content");
+        var scrolls = scroller && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY);
+        endWatch.observer = new IntersectionObserver(function (entries) {
+            if (!entries.some(function (e) { return e.isIntersecting; })) { return; }
+            // One request per line: the next render brings a new line (or none) and a new observer.
+            endWatch.observer.disconnect();
+            endWatch.el = null;
+            ref.invokeMethodAsync("OnNearEnd").catch(function () { /* the circuit is gone */ });
+        }, { root: scrolls ? scroller : null, rootMargin: "0px 0px 800px 0px" });
+        endWatch.observer.observe(el);
+    };
+
     window.skein.stopTrackingSeen = function () {
         seen.state.forEach(function (s) { if (s.timer) { clearTimeout(s.timer); } });
         seen.state.clear();

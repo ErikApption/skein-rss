@@ -68,10 +68,20 @@
                     <LucideIcon Name="check" Size="16" Class="icon" /><span class="action-label">Mark as read</span>
                 </BbButton>
             }
-            <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="not-interested" OnClick="NotInterestedAsync"
-                      AriaLabel="Not interested" title="Not interested">
-                <LucideIcon Name="thumbs-down" Size="16" Class="icon" /><span class="action-label">Not interested</span>
-            </BbButton>
+            @if (Tile.IsNotInterested)
+            {
+                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="interested" OnClick="InterestedAsync"
+                          AriaLabel="Interested after all" title="Interested after all">
+                    <LucideIcon Name="thumbs-up" Size="16" Class="icon" /><span class="action-label">Interested after all</span>
+                </BbButton>
+            }
+            else
+            {
+                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="not-interested" OnClick="NotInterestedAsync"
+                          AriaLabel="Not interested" title="Not interested">
+                    <LucideIcon Name="thumbs-down" Size="16" Class="icon" /><span class="action-label">Not interested</span>
+                </BbButton>
+            }
         </div>
     </div>
 </article>
@@ -101,6 +111,9 @@
     /// <summary>Raised by "Not interested": the story counts as read, and the dislike is recorded.</summary>
     [Parameter] public EventCallback<StoryTile> OnNotInterested { get; set; }
 
+    /// <summary>Raised by the thumbs up on a story marked not interested: the mark is taken back.</summary>
+    [Parameter] public EventCallback<StoryTile> OnInterested { get; set; }
+
     /// <summary>The other sources by name, for the one-line version shown in tile view.</summary>
     private string AlsoIn =>
         string.Join(", ", Tile.Alternates.Select(a => a.Source).Distinct().Take(2))
@@ -111,4 +124,5 @@
     private Task ToggleReadLaterAsync() => OnToggleReadLater.InvokeAsync(Tile);
     private Task MarkReadAsync() => OnMarkRead.InvokeAsync(Tile);
     private Task NotInterestedAsync() => OnNotInterested.InvokeAsync(Tile);
+    private Task InterestedAsync() => OnInterested.InvokeAsync(Tile);
 }

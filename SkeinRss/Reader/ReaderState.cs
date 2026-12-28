@@ -14,6 +14,7 @@ public sealed class ReaderState
 
     private readonly object _gate = new();
     private readonly HashSet<long> _read = [];
+    private readonly HashSet<long> _notInterested = [];
     private readonly List<SavedArticle> _readLater = [];
     private readonly List<SavedArticle> _recent = [];
 
@@ -22,6 +23,25 @@ public sealed class ReaderState
     public IReadOnlyList<SavedArticle> Recent { get { lock (_gate) { return [.. _recent]; } } }
 
     public bool IsRead(long id) { lock (_gate) { return _read.Contains(id); } }
+
+    public bool IsNotInterested(long id) { lock (_gate) { return _notInterested.Contains(id); } }
+
+    /// <summary>The user is not interested in the article. It counts as read.</summary>
+    public void SetNotInterested(long id, bool notInterested)
+    {
+        lock (_gate)
+        {
+            if (notInterested)
+            {
+                _notInterested.Add(id);
+                _read.Add(id);
+            }
+            else
+            {
+                _notInterested.Remove(id);
+            }
+        }
+    }
 
     public bool IsReadLater(long id) { lock (_gate) { return _readLater.Any(a => a.Id == id); } }
 
@@ -99,6 +119,8 @@ public sealed class ReaderState
             _read.Clear();
             _readLater.Clear();
             _recent.Clear();
+            _notInterested.Clear();
+            _notInterested.UnionWith(snapshot.NotInterested ?? new HashSet<long>());
             _read.UnionWith(snapshot.Read);
             _readLater.AddRange(snapshot.ReadLater);
             _recent.AddRange(snapshot.Recent);
@@ -109,7 +131,7 @@ public sealed class ReaderState
     {
         lock (_gate)
         {
-            return new ReaderSnapshot(_read.ToHashSet(), [.. _readLater], [.. _recent]);
+            return new ReaderSnapshot(_read.ToHashSet(), [.. _readLater], [.. _recent], _notInterested.ToHashSet());
         }
     }
 

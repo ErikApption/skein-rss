@@ -494,3 +494,5 @@ solution-config.props
 *.db
 *.db-shm
 *.db-wal
+
+SkeinRss/appsettings.Development.json

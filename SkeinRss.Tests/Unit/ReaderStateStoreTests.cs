@@ -99,6 +99,21 @@ public class ReaderStateStoreTests
     }
 
     [Test]
+    public async Task Not_interested_items_are_loaded_and_can_be_taken_back()
+    {
+        await _store.NotInterestedAsync("u1", 1, [], default);
+        await _store.NotInterestedAsync("u1", 2, [], default);
+        await _store.OpenAsync("u1", 2, [], default);
+        (await _store.LoadAsync("u1", default)).NotInterested.Should().BeEquivalentTo(new long[] { 1, 2 });
+
+        (await _store.UndoNotInterestedAsync("u1", [1, 2], default)).Should().Equal(1);
+
+        var state = await _store.LoadAsync("u1", default);
+        state.NotInterested.Should().BeEmpty();
+        state.Read.Should().BeEquivalentTo(new long[] { 2 }, "the opened story stays read");
+    }
+
+    [Test]
     public async Task Marking_read_returns_only_the_items_it_marked()
     {
         await _store.OpenAsync("u1", 1, [], default);

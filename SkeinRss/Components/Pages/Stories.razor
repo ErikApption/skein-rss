@@ -100,23 +100,38 @@
     }
     else
     {
-        var shown = Arranged();
+        var shown = Arranged().Take(visible).ToList();
+        var hasHeaders = shown.Any(t => t.ShowDateHeader);
         <div class="stories @(grid ? "grid" : "")">
-            @foreach (var tile in shown.Take(visible))
+            @foreach (var day in DayGroups(shown))
             {
-                @if (tile.ShowDateHeader)
+                @if (hasHeaders)
                 {
-                    <h2 class="date-header">@tile.DateHeader</h2>
+                    <h2 class="date-header">@day.Header</h2>
                 }
-                <StoryCard @key="tile.Id" Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" OnMarkRead="MarkReadAsync" OnNotInterested="NotInterestedAsync" ShowMarkRead="ShowMarkRead" />
+                @foreach (var tile in day.Main)
+                {
+                    @Card(tile)
+                }
+                @if (day.NotInterested.Count > 0)
+                {
+                    <details class="not-interested-group" @key="@($"ni-{day.Index}")">
+                        <summary>Not interested (@day.NotInterested.Count)</summary>
+                        <div class="not-interested-list">
+                            @foreach (var tile in day.NotInterested)
+                            {
+                                @Card(tile)
+                            }
+                        </div>
+                    </details>
+                }
             }
         </div>
 
         @if (tiles.Count > visible)
         {
-            <div class="more">
-                <BbButton Variant="ButtonVariant.Outline" OnClick="ShowMore">Show more</BbButton>
-            </div>
+            @* The browser watches this line and asks for the next stories as it comes near the screen. *@
+            <div class="load-more" role="status">Loading more stories...</div>
         }
     }
 
@@ -240,6 +255,7 @@
     {
         self ??= DotNetObjectReference.Create(this);
         await TryJsAsync("skein.trackSeen", self);
+        await TryJsAsync("skein.watchEnd", self);
 
         if (animateMove)
         {
@@ -313,8 +329,9 @@
     }
 
     /// <summary>
-    /// The tiles in display order. With unread first, read stories move behind the unread ones (each group keeps its
-    /// order), so a story drops down the list as soon as it is read. Day headers are placed again for the new order.
+    /// The tiles in display order. With unread first, each day lists its unread stories before its read ones (each
+    /// group keeps its order), so a story drops down its day as soon as it is read. Days stay in place and keep one
+    /// header each. Lists without day headers are sorted as one group.
     /// </summary>
     private List<StoryTile> Arranged()
     {
@@ -323,20 +340,30 @@
             return tiles ?? [];
         }
 
-        // Saved lists have no day headers.
         var hasHeaders = tiles.Any(t => t.ShowDateHeader);
-        var ordered = tiles.Where(t => !t.IsRead).Concat(tiles.Where(t => t.IsRead)).ToList();
-        for (var i = 0; i < ordered.Count; i++)
-        {
-            var header = hasHeaders && (i == 0 || ordered[i - 1].DateHeader != ordered[i].DateHeader);
-            if (ordered[i].ShowDateHeader != header)
-            {
-                ordered[i] = ordered[i] with { ShowDateHeader = header };
-            }
-        }
-
-        return ordered;
+        var days = hasHeaders ? SplitAtHeaders(tiles) : [tiles];
+        return days.SelectMany(day => UnreadFirst(day).Select((tile, i) => WithHeader(tile, hasHeaders && i == 0))).ToList();
     }
+
+    private static IEnumerable<StoryTile> UnreadFirst(List<StoryTile> day) =>
+        day.Where(t => !t.IsRead).Concat(day.Where(t => t.IsRead));
+
+    /// <summary>The tile with its day header shown or not. The same tile when that does not change.</summary>
+    private static StoryTile WithHeader(StoryTile tile, bool header) =>
+        tile.ShowDateHeader == header ? tile : tile with { ShowDateHeader = header };
+
+    /// <summary>Cuts the list into its days: a new day starts at each tile that shows a day header.</summary>
+    private static List<List<StoryTile>> SplitAtHeaders(List<StoryTile> list) =>
+        list.Aggregate(new List<List<StoryTile>>(), (days, tile) =>
+        {
+            if (days.Count == 0 || tile.ShowDateHeader)
+            {
+                days.Add([]);
+            }
+
+            days[^1].Add(tile);
+            return days;
+        });
 
     protected override async Task OnInitializedAsync() => await ReloadForRouteAsync();
 
@@ -492,9 +519,31 @@
     private async Task NotInterestedAsync(StoryTile tile)
     {
         await Reader.NotInterestedAsync(tile);
-        await MoveIfReorderedAsync(tile);
-        Update(tile.Id, t => t with { IsRead = true });
+        Update(tile.Id, t => t with { IsRead = true, IsNotInterested = true });
     }
+
+    private async Task InterestedAsync(StoryTile tile)
+    {
+        var stillRead = await Reader.UndoNotInterestedAsync(tile);
+        Update(tile.Id, t => t with { IsRead = stillRead, IsNotInterested = false });
+    }
+
+    private RenderFragment Card(StoryTile tile) =>
+        @<StoryCard @key="tile.Id" Tile="tile" OnOpen="OpenAsync" OnToggleReadLater="ToggleReadLaterAsync" OnMarkRead="MarkReadAsync"
+                    OnNotInterested="NotInterestedAsync" OnInterested="InterestedAsync" ShowMarkRead="ShowMarkRead" />;
+
+    /// <summary>One day of the list: its stories, and below them the ones the user is not interested in.</summary>
+    private sealed record DayGroup(int Index, string Header, List<StoryTile> Main, List<StoryTile> NotInterested);
+
+    /// <summary>Splits the list into its days, in list order. Lists without headers are one group.</summary>
+    private static List<DayGroup> DayGroups(List<StoryTile> shown) =>
+        SplitAtHeaders(shown)
+            .Select((day, i) => new DayGroup(
+                i,
+                day[0].DateHeader,
+                day.Where(t => !t.IsNotInterested).ToList(),
+                day.Where(t => t.IsNotInterested).ToList()))
+            .ToList();
 
     private async Task OpenAsync(StoryTile tile)
     {
@@ -544,7 +593,18 @@
             tiles![index] = change(tiles[index]);
         }
     }
-    private void ShowMore() => visible += PageSize;
+    /// <summary>Called by the browser when the end of the list comes near the screen: shows the next stories.</summary>
+    [JSInvokable]
+    public void OnNearEnd()
+    {
+        if (tiles is null || tiles.Count <= visible)
+        {
+            return;
+        }
+
+        visible += PageSize;
+        StateHasChanged();
+    }
 
     public void Dispose()
     {
@@ -554,6 +614,7 @@
         cts?.Cancel();
         cts?.Dispose();
         _ = TryJsAsync("skein.stopTrackingSeen");
+        _ = TryJsAsync("skein.watchEnd", null);
         self?.Dispose();
         ageTimer?.Dispose();
         undoTimer?.Dispose();

@@ -59,6 +59,9 @@ public interface IReaderService
     /// <summary>The user is not interested in the story. It counts as read, and is recorded as a signal against it.</summary>
     Task NotInterestedAsync(StoryTile tile);
 
+    /// <summary>Takes back "not interested". Returns whether the story is still read (another source was read).</summary>
+    Task<bool> UndoNotInterestedAsync(StoryTile tile);
+
     Task<IReadOnlyList<SearchHit>> SearchAsync(string query, CancellationToken ct);
     Task<IReadOnlyList<FollowedSource>> ListFollowingAsync(CancellationToken ct);
     Task<FollowedSource> FollowAsync(string url, IEnumerable<string> topics, CancellationToken ct);
@@ -251,7 +254,26 @@ public sealed partial class ReaderService(
         await EnsureStateAsync();
         await ChangeStateAsync(
             userId => store.NotInterestedAsync(userId, tile.Id, [.. tile.Alternates.Select(a => a.Id)], CancellationToken.None),
-            () => State.MarkRead(AllIds(tile)));
+            () =>
+            {
+                State.MarkRead(AllIds(tile));
+                State.SetNotInterested(tile.Id, true);
+            });
+    }
+
+    public async Task<bool> UndoNotInterestedAsync(StoryTile tile)
+    {
+        await EnsureStateAsync();
+        var ids = AllIds(tile);
+        IReadOnlyList<long> unread = [];
+        await ChangeStateAsync(
+            async userId => unread = await store.UndoNotInterestedAsync(userId, ids, CancellationToken.None),
+            () =>
+            {
+                ids.ToList().ForEach(id => State.SetNotInterested(id, false));
+                State.MarkUnread(unread);
+            });
+        return ids.Any(State.IsRead);
     }
 
     /// <summary>
@@ -581,6 +603,7 @@ public sealed partial class ReaderService(
     {
         var now = time.GetUtcNow();
         var zone = storage.TimeZone;
+        var yesterday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime).AddDays(-1);
         var tiles = new List<StoryTile>();
         DateOnly? previousDay = null;
 
@@ -600,12 +623,13 @@ public sealed partial class ReaderService(
                 lead.ImageUrl,
                 lead.Published,
                 AgeFormatter.FormatAge(now - lead.Published),
-                local.ToString("MMM d, yyyy", DateCulture),
+                day == yesterday ? "Yesterday" : local.ToString("MMM d, yyyy", DateCulture),
                 byDate && previousDay != day,
                 State.IsRead(lead.Id) || story.Alternates.Any(a => State.IsRead(a.Id)),
                 State.IsReadLater(lead.Id),
                 story.Alternates.Select(a => a with { Age = AgeFormatter.FormatAge(now - a.Published) }).ToList(),
-                lead.AccentColor));
+                lead.AccentColor,
+                State.IsNotInterested(lead.Id) || story.Alternates.Any(a => State.IsNotInterested(a.Id))));
             previousDay = day;
         }
 

@@ -146,6 +146,17 @@ public sealed class FakeReader : IReaderService
         return Task.CompletedTask;
     }
 
+    public List<StoryTile> Interested { get; } = [];
+
+    /// <summary>What taking back "not interested" says about the story: still read or not.</summary>
+    public bool StillReadAfterUndo { get; set; }
+
+    public Task<bool> UndoNotInterestedAsync(StoryTile tile)
+    {
+        Interested.Add(tile);
+        return Task.FromResult(StillReadAfterUndo);
+    }
+
     // ---- Following ----
     public IReadOnlyList<SearchHit> SearchResults { get; set; } = [];
     public Exception? SearchError { get; set; }
@@ -216,13 +227,14 @@ public static class Make
         string? image = "https://img.test/rust.jpg",
         bool isRead = false,
         bool isSaved = false,
+        bool notInterested = false,
         bool header = false,
         string dateHeader = "Dec 23, 2026",
         params ArticleItem[] others) =>
         new(id, title, summary, source, icon,
             link is null ? null : new Uri(link),
             image is null ? null : new Uri(image),
-            Published, "1h", dateHeader, header, isRead, isSaved, others);
+            Published, "1h", dateHeader, header, isRead || notInterested, isSaved, others, IsNotInterested: notInterested);
 
     public static SidebarItem Category(long id, string title) => new(SelectionKind.Category, id, title, null, IsCategory: true);
 

@@ -32,7 +32,8 @@ public sealed record StoryTile(
     bool IsRead,
     bool IsReadLater,
     IReadOnlyList<ArticleItem> Alternates,
-    string? AccentColor = null)
+    string? AccentColor = null,
+    bool IsNotInterested = false)
 {
     public bool HasAlternates => Alternates.Count > 0;
 
