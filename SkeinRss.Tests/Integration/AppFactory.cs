@@ -59,6 +59,13 @@ public class FakeSearchProvider : IFeedSearchProvider
         ]);
 }
 
+/// <summary>No RSSHub route patterns are downloaded in tests.</summary>
+public class FakeRssHubMatcher : IRssHubMatcher
+{
+    public Task<IReadOnlyList<RssHubMatch>> MatchAsync(string query, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RssHubMatch>>([]);
+}
+
 /// <summary>Keeps the warnings and errors the app logs, so tests can check them.</summary>
 public sealed class CapturedLogs : Microsoft.Extensions.Logging.ILoggerProvider
 {
@@ -122,6 +129,8 @@ public class AppFactory(
             services.AddSingleton<IAccentColorService, FakeAccentColorService>();
             services.RemoveAll<IFeedSearchProvider>();
             services.AddSingleton<IFeedSearchProvider, FakeSearchProvider>();
+            services.RemoveAll<IRssHubMatcher>();
+            services.AddSingleton<IRssHubMatcher, FakeRssHubMatcher>();
         });
     }
 

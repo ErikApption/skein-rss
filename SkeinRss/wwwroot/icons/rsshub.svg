@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="RSSHub">
+  <rect width="64" height="64" rx="12" fill="#f5712c"/>
+  <circle cx="19" cy="45" r="5" fill="#fff"/>
+  <path d="M14 27a23 23 0 0 1 23 23M14 14a36 36 0 0 1 36 36" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+</svg>

@@ -18,7 +18,8 @@ I decided to build this reader because:
 - **Self-hosted, no subscription.** Run it with `dotnet run` or Docker. There is no account with a vendor and nothing to pay for.
 - Today, All, categories and single feeds.
 - Search, mark all read, save, recently read, light and dark theme.
-- Follow sources by searching Feedly's public index or by feed or site address, and move them between categories.
+- Follow sources by searching Feedly's public index or by feed or site address, and move them between categories. **Preview** lists a result's feed address and its latest 15 headlines before you follow it.
+- Enter a page address (for example github.com/DIYgod) in the search box and feeds that [RSSHub](https://github.com/DIYgod/RSSHub) can generate for it are listed first, marked with the RSSHub icon.
 - Inter, self-hosted.
 
 Read, saved and recently read lists are kept on the server, per account, in the `ArticleInteractions` table (opened, marked read, saved for later). Every device you are signed in on shows the same state, and a change on one device appears on the others within a moment. Following or unfollowing a source updates the other devices too. This works inside one server process; running several instances would need a shared channel for the change notices. Saved stories are kept past `Feeds:RetentionDays`. State that older versions kept in the browser is moved to the server the first time you open the app.
@@ -116,6 +117,7 @@ Set these in `appsettings.json` or as environment variables (`Feeds__CacheTtl`, 
 | `Feeds:FetchTimeoutSeconds` / `Feeds:MaxRedirects` | 15 / 3 | |
 | `Feeds:MaxItemsPerFeed` / `Feeds:MaxItemsPerResponse` | 100 / 3000 | Item caps. |
 | `Feeds:MaxSubscriptionsPerUser` | 500 | |
+| `Feeds:RssHubUrl` | `https://rsshub.rssforever.com` | The RSSHub instance that serves the suggested feeds (environment variable `Feeds__RssHubUrl`). Use your own instance to avoid the public one's rate limits; a private address also needs `Feeds:AllowPrivateNetworks`, which is meant for tests. The route patterns are downloaded from its `/api/radar/rules` on first use and kept for `Feeds:RssHubRulesCacheTtl` (default one day). Empty turns the suggestions off. |
 | `Stories:Enabled` | `true` | When false, every item is its own story. |
 | `Stories:SimilarityThreshold` | 0.3 | Lower groups looser variants of a story and risks merging different stories. Higher keeps only near-identical headlines together. |
 | `Stories:ClusterWindowDays` | 7 | How many days apart the items of one story may be published. |

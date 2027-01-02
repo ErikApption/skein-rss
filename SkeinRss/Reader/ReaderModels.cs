@@ -80,10 +80,27 @@ public sealed record FollowedSource(long SubscriptionId, string Title, string Fe
 }
 
 /// <summary>A feed found by search.</summary>
-public sealed record SearchHit(string FeedUrl, string Title, string Description, string Website, string? IconUrl, IReadOnlyList<string> Topics, long Subscribers)
+public sealed record SearchHit(
+    string FeedUrl,
+    string Title,
+    string Description,
+    string Website,
+    string? IconUrl,
+    IReadOnlyList<string> Topics,
+    long Subscribers,
+    bool IsRssHub = false)
 {
+    /// <summary>The icon of hits that RSSHub generates from a page address.</summary>
+    public const string RssHubIconUrl = "icons/rsshub.svg";
+
     public string SubscribersText => Subscribers > 0 ? $"{Subscribers:N0} followers" : "";
 }
+
+/// <summary>What a feed contains right now, shown before the user follows it.</summary>
+/// <param name="FeedUrl">The address the feed was found at. It can differ from what was asked when a page pointed to it.</param>
+public sealed record FeedPreview(string FeedUrl, string Title, string? SiteUrl, IReadOnlyList<PreviewItem> Items);
+
+public sealed record PreviewItem(string Title, Uri? Link, string Age);
 
 /// <summary>A subscription as shown in the sidebar.</summary>
 public sealed record FeedSource(long SubscriptionId, string Title, string FeedUrl, string? IconUrl, long CategoryId, string CategoryName);

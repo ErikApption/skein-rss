@@ -323,4 +323,135 @@ public class SourcesPageTests : ComponentTests
         cut.FindAll("button:contains('Unfollow')").Should().BeEmpty();
         cut.Find(".manage").TextContent.Should().Contain("Select a followed source");
     }
+
+    // ---- Preview ----
+
+    private static IElement PreviewButton(IRenderedComponent<Sources> cut) =>
+        ResultRows(cut)[0].QuerySelectorAll("button").Single(b => b.TextContent.Contains("preview", StringComparison.OrdinalIgnoreCase));
+
+    private IRenderedComponent<Sources> RenderWithResult(SearchHit hit)
+    {
+        Reader.SearchResults = [hit];
+        var cut = Render();
+        Search(cut, "space");
+        cut.WaitForAssertion(() => ResultRows(cut).Should().ContainSingle(), Debounce);
+        return cut;
+    }
+
+    [Test]
+    public void Every_result_has_a_preview_button_next_to_follow()
+    {
+        var cut = RenderWithResult(Make.Hit("Space News", "https://space.test/rss"));
+
+        var buttons = ResultRows(cut)[0].QuerySelectorAll("button").Select(b => b.TextContent.Trim()).ToList();
+        buttons.Should().Equal("Follow", "Preview");
+        cut.FindAll(".feed-preview").Should().BeEmpty("nothing is fetched until the user asks");
+        Reader.Previews.Should().BeEmpty();
+    }
+
+    [Test]
+    public void Preview_shows_the_feed_address_and_its_headlines()
+    {
+        Reader.PreviewResult = new FeedPreview(
+            "https://space.test/feed.xml", "Space News", "https://space.test",
+            [new PreviewItem("Launch today", new Uri("https://space.test/1"), "1h"), new PreviewItem("Moon base", null, "2d")]);
+        var cut = RenderWithResult(Make.Hit("Space News", "https://space.test/rss"));
+
+        PreviewButton(cut).Click();
+
+        cut.WaitForAssertion(() => cut.Find(".feed-preview .preview-source code").TextContent.Should().Be("https://space.test/feed.xml"), Debounce);
+        var items = cut.FindAll(".feed-preview .preview-items li");
+        items.Select(i => i.QuerySelector("a, span")!.TextContent).Should().Equal("Launch today", "Moon base");
+        items[0].QuerySelector("a")!.GetAttribute("href").Should().Be("https://space.test/1");
+        items[0].QuerySelector("a")!.GetAttribute("rel").Should().Contain("noopener");
+        items[0].QuerySelector(".meta")!.TextContent.Should().Be("1h");
+        items[1].QuerySelector("a").Should().BeNull("an item without a link is plain text");
+        Reader.Previews.Should().Equal("https://space.test/rss");
+        ResultRows(cut).Should().ContainSingle("the preview is part of its result row, not another result");
+    }
+
+    [Test]
+    public void Preview_can_be_hidden_again()
+    {
+        var cut = RenderWithResult(Make.Hit("Space News", "https://space.test/rss"));
+        PreviewButton(cut).Click();
+        cut.WaitForAssertion(() => cut.FindAll(".feed-preview").Should().ContainSingle(), Debounce);
+        PreviewButton(cut).TextContent.Trim().Should().Be("Hide preview");
+
+        PreviewButton(cut).Click();
+
+        cut.FindAll(".feed-preview").Should().BeEmpty();
+        PreviewButton(cut).TextContent.Trim().Should().Be("Preview");
+    }
+
+    [Test]
+    public void Preview_of_a_feed_without_items_says_so()
+    {
+        var cut = RenderWithResult(Make.Hit("Space News", "https://space.test/rss"));
+
+        PreviewButton(cut).Click();
+
+        cut.WaitForAssertion(() => cut.Find(".feed-preview").TextContent.Should().Contain("This feed has no items yet."), Debounce);
+    }
+
+    [Test]
+    public void A_preview_that_fails_shows_the_reason_in_place()
+    {
+        Reader.PreviewError = new ReaderException("The request timed out.");
+        var cut = RenderWithResult(Make.Hit("Space News", "https://space.test/rss"));
+
+        PreviewButton(cut).Click();
+
+        cut.WaitForAssertion(() => cut.Find(".feed-preview").TextContent.Trim().Should().Be("The request timed out."), Debounce);
+        cut.FindAll("[role=alert]").Should().BeEmpty("the page status line is for follow and unfollow");
+    }
+
+    [Test]
+    public void A_new_search_closes_the_preview()
+    {
+        var cut = RenderWithResult(Make.Hit("Space News", "https://space.test/rss"));
+        PreviewButton(cut).Click();
+        cut.WaitForAssertion(() => cut.FindAll(".feed-preview").Should().ContainSingle(), Debounce);
+
+        Search(cut, "spac");
+
+        cut.FindAll(".feed-preview").Should().BeEmpty();
+    }
+
+    [Test]
+    public void A_result_can_be_followed_from_its_open_preview()
+    {
+        var cut = RenderWithResult(Make.Hit("Space News", "https://space.test/rss"));
+        PreviewButton(cut).Click();
+        cut.WaitForAssertion(() => cut.FindAll(".feed-preview").Should().ContainSingle(), Debounce);
+
+        ResultRows(cut)[0].QuerySelector("button")!.Click();
+
+        cut.WaitForAssertion(() => Reader.Followed.Should().ContainSingle(), Debounce);
+    }
+
+    // ---- RSSHub ----
+
+    [Test]
+    public void An_RSSHub_result_has_the_RSSHub_icon_and_badge()
+    {
+        var hit = new SearchHit(
+            "https://rsshub.app/github/activity/DIYgod", "GitHub - User Activities", "Generated by RSSHub for https://github.com/DIYgod",
+            "https://github.com/DIYgod", SearchHit.RssHubIconUrl, [], 0, IsRssHub: true);
+        var cut = RenderWithResult(hit);
+
+        var row = ResultRows(cut)[0];
+
+        row.QuerySelector("img.source-icon")!.GetAttribute("src").Should().Be("icons/rsshub.svg");
+        row.QuerySelector(".topics")!.TextContent.Should().Contain("RSSHub");
+        row.QuerySelector(".title")!.TextContent.Should().Be("GitHub - User Activities");
+    }
+
+    [Test]
+    public void A_regular_result_has_no_RSSHub_badge()
+    {
+        var cut = RenderWithResult(Make.Hit("Space News", "https://space.test/rss", topics: ["space"]));
+
+        ResultRows(cut)[0].QuerySelector(".topics")!.TextContent.Should().NotContain("RSSHub");
+    }
 }

@@ -69,4 +69,14 @@ public class FeedsOptions
 
     public string FeedlySearchUrl { get; set; } = "https://cloud.feedly.com/v3/search/feeds";
     public TimeSpan SearchCacheTtl { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// The RSSHub instance that generates feeds for sites without one. Point it at a self-hosted instance to avoid the
+    /// rate limits of the public one. The route patterns are read from its /api/radar/rules. A self-hosted instance on a private address also needs
+    /// <see cref="AllowPrivateNetworks"/>. Empty turns the RSSHub suggestions off.
+    /// </summary>
+    public string RssHubUrl { get; set; } = "https://rsshub.rssforever.com";
+
+    /// <summary>How long the downloaded route patterns are kept before they are downloaded again.</summary>
+    public TimeSpan RssHubRulesCacheTtl { get; set; } = TimeSpan.FromDays(1);
 }

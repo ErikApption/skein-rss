@@ -65,6 +65,10 @@
                                     <div class="desc">@hit.Description</div>
                                 }
                                 <div class="topics">
+                                    @if (hit.IsRssHub)
+                                    {
+                                        <BbBadge Variant="BadgeVariant.Outline">RSSHub</BbBadge>
+                                    }
                                     @foreach (var topic in hit.Topics.Take(4))
                                     {
                                         <BbBadge Variant="BadgeVariant.Secondary">@topic</BbBadge>
@@ -75,10 +79,67 @@
                                     }
                                 </div>
                             </div>
-                            <BbButton Size="ButtonSize.Small" Variant="@(alreadyFollowing ? ButtonVariant.Outline : ButtonVariant.Default)"
-                                    Disabled="@(alreadyFollowing || busy)" OnClick="() => FollowAsync(hit.FeedUrl, hit.Topics)">
-                                @(alreadyFollowing ? "Following" : "Follow")
-                            </BbButton>
+                            <div class="row-actions">
+                                <BbButton Size="ButtonSize.Small" Variant="@(alreadyFollowing ? ButtonVariant.Outline : ButtonVariant.Default)"
+                                        Disabled="@(alreadyFollowing || busy)" OnClick="() => FollowAsync(hit.FeedUrl, hit.Topics)">
+                                    @(alreadyFollowing ? "Following" : "Follow")
+                                </BbButton>
+                                <BbButton Size="ButtonSize.Small" Variant="ButtonVariant.Secondary" OnClick="() => TogglePreviewAsync(hit.FeedUrl)">
+                                    @(previewUrl == hit.FeedUrl ? "Hide preview" : "Preview")
+                                </BbButton>
+                            </div>
+                            @if (previewUrl == hit.FeedUrl)
+                            {
+                                <div class="feed-preview">
+                                    @if (previewLoading)
+                                    {
+                                        <BbSkeleton Class="h-4 w-full" />
+                                        <BbSkeleton Class="h-4 w-full" />
+                                        <BbSkeleton Class="h-4 w-full" />
+                                    }
+                                    else if (previewError is not null)
+                                    {
+                                        <p class="meta" style="margin:0">@previewError</p>
+                                    }
+                                    else if (preview is not null)
+                                    {
+                                        <div class="preview-source">
+                                            <span class="meta">Feed address</span>
+                                            <code>@preview.FeedUrl</code>
+                                        </div>
+                                        @if (preview.SiteUrl is not null)
+                                        {
+                                            <div class="preview-source">
+                                                <span class="meta">Website</span>
+                                                <code>@preview.SiteUrl</code>
+                                            </div>
+                                        }
+                                        @if (preview.Items.Count == 0)
+                                        {
+                                            <p class="meta" style="margin:0">This feed has no items yet.</p>
+                                        }
+                                        else
+                                        {
+                                            <ol class="preview-items">
+                                                @foreach (var item in preview.Items)
+                                                {
+                                                    <li>
+                                                        @if (item.Link is not null)
+                                                        {
+                                                            <a href="@item.Link" target="_blank" rel="noopener noreferrer">@item.Title</a>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span>@item.Title</span>
+                                                        }
+                                                        <span class="meta">@item.Age</span>
+                                                    </li>
+                                                }
+                                            </ol>
+                                        }
+                                    }
+                                </div>
+                            }
                         </li>
                     }
                 </ul>
@@ -167,6 +228,13 @@
     private FollowedSource? selected;
     private CancellationTokenSource? searchCts;
 
+    // The result whose preview is open. Only one is open at a time.
+    private string? previewUrl;
+    private FeedPreview? preview;
+    private string? previewError;
+    private bool previewLoading;
+    private CancellationTokenSource? previewCts;
+
     protected override async Task OnInitializedAsync() => await LoadFollowingAsync();
 
     private async Task LoadFollowingAsync()
@@ -193,6 +261,7 @@
     {
         searchText = value ?? "";
         CancelSearch();
+        ClosePreview();
 
         var query = searchText.Trim();
         if (query.Length < 2)
@@ -224,6 +293,61 @@
         }
 
         searching = false;
+    }
+
+    // ---- Preview -------------------------------------------------------------------------------
+
+    private async Task TogglePreviewAsync(string url)
+    {
+        if (previewUrl == url)
+        {
+            ClosePreview();
+            return;
+        }
+
+        ClosePreview();
+        previewCts = new CancellationTokenSource();
+        var token = previewCts.Token;
+        previewUrl = url;
+        previewLoading = true;
+        try
+        {
+            var loaded = await Reader.PreviewAsync(url, token);
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            preview = loaded;
+        }
+        catch (ReaderException ex)
+        {
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            previewError = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            // Closed or replaced by another preview, which owns the state now.
+            return;
+        }
+
+        previewLoading = false;
+    }
+
+    /// <summary>Closes the open preview and stops its download. The field is cleared so nothing uses the disposed source again.</summary>
+    private void ClosePreview()
+    {
+        previewCts?.Cancel();
+        previewCts?.Dispose();
+        previewCts = null;
+        previewUrl = null;
+        preview = null;
+        previewError = null;
+        previewLoading = false;
     }
 
     // ---- Following -----------------------------------------------------------------------------
@@ -343,5 +467,9 @@
         searchCts = null;
     }
 
-    public void Dispose() => CancelSearch();
+    public void Dispose()
+    {
+        CancelSearch();
+        ClosePreview();
+    }
 }

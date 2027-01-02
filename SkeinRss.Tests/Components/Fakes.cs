@@ -161,6 +161,14 @@ public sealed class FakeReader : IReaderService
     public IReadOnlyList<SearchHit> SearchResults { get; set; } = [];
     public Exception? SearchError { get; set; }
     public List<string> Searches { get; } = [];
+    public FeedPreview PreviewResult { get; set; } = new("https://feed.test/rss", "Feed", "https://feed.test", []);
+    public Exception? PreviewError { get; set; }
+    public List<string> Previews { get; } = [];
+    public Task<FeedPreview> PreviewAsync(string url, CancellationToken ct)
+    {
+        Previews.Add(url);
+        return PreviewError is null ? Task.FromResult(PreviewResult) : throw PreviewError;
+    }
     public List<FollowedSource> Following { get; } = [];
     public Exception? FollowError { get; set; }
     public List<(string Url, IReadOnlyList<string> Topics)> Followed { get; } = [];

@@ -570,3 +570,23 @@ a.cluster-item:hover .cluster-headline { text-decoration: underline; text-underl
   box-shadow: 0 4px 16px rgb(0 0 0 / .25);
 }
 .install-btn.available { display: inline-flex; }
+
+/* ---- Feed preview in the search results ---------------------------------------------------- */
+
+.source-row .row-actions { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+
+.feed-preview {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: .5rem;
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card);
+}
+
+.feed-preview .preview-source { display: flex; gap: .5rem; align-items: baseline; min-width: 0; }
+.feed-preview .preview-source code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; }
+.feed-preview .preview-items { margin: 0; padding-left: 1.25rem; display: grid; gap: .25rem; font-size: .875rem; }
+.feed-preview .preview-items a { color: var(--foreground); text-underline-offset: 3px; }
+.feed-preview .preview-items .meta { margin-left: .4rem; }

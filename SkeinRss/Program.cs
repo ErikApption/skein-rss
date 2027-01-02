@@ -112,6 +112,12 @@ builder.Services.AddHttpClient<IFeedSearchProvider, FeedlySearchProvider>(Feedly
     c.Timeout = TimeSpan.FromSeconds(10);
 });
 
+builder.Services.AddHttpClient<IRssHubMatcher, RssHubMatcher>(RssHubMatcher.HttpClientName, c =>
+{
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("SkeinRss/1.0");
+    c.Timeout = TimeSpan.FromSeconds(30); // the route patterns are about 1.5 MB
+});
+
 // --- Pipeline -------------------------------------------------------------------------------
 var app = builder.Build();
 
